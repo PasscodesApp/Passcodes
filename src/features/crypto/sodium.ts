@@ -1,0 +1,87 @@
+/**
+ * The ONLY file that touches the libsodium binding.
+ *
+ * Today it imports `react-native-libsodium` (same API as `libsodium-wrappers`).
+ * For web later, this is the one place to switch to the sumo build
+ * (react-native-libsodium's loadSumoVersion(), or libsodium-wrappers-sumo).
+ */
+import * as sodiumModule from 'react-native-libsodium';
+import { CryptoError } from './errors';
+
+/** The small slice of libsodium this module uses. */
+export interface Sodium {
+  ready: Promise<void>;
+  crypto_pwhash_ALG_ARGON2ID13?: number;
+  crypto_pwhash(
+    keyLength: number,
+    password: Uint8Array,
+    salt: Uint8Array,
+    opsLimit: number,
+    memLimitBytes: number,
+    algorithm: number,
+  ): Uint8Array;
+  crypto_aead_xchacha20poly1305_ietf_encrypt(
+    message: Uint8Array,
+    additionalData: Uint8Array | null,
+    secretNonce: Uint8Array | null,
+    publicNonce: Uint8Array,
+    key: Uint8Array,
+  ): Uint8Array;
+  crypto_aead_xchacha20poly1305_ietf_decrypt(
+    secretNonce: Uint8Array | null,
+    ciphertext: Uint8Array,
+    additionalData: Uint8Array | null,
+    publicNonce: Uint8Array,
+    key: Uint8Array,
+  ): Uint8Array;
+  randombytes_buf(length: number): Uint8Array;
+  memzero?(bytes: Uint8Array): void;
+}
+
+const REQUIRED: ReadonlyArray<keyof Sodium> = [
+  'crypto_pwhash',
+  'crypto_aead_xchacha20poly1305_ietf_encrypt',
+  'crypto_aead_xchacha20poly1305_ietf_decrypt',
+  'randombytes_buf',
+];
+
+/** libsodium's crypto_pwhash_ALG_ARGON2ID13 value, used if the binding does not expose it. */
+const ARGON2ID13_FALLBACK = 2;
+
+let cached: Promise<Sodium> | undefined;
+
+/** Loads and initialises libsodium once. A failed load is retried on the next call. */
+export function getSodium(): Promise<Sodium> {
+  if (!cached) {
+    cached = (async () => {
+      const mod = sodiumModule as unknown as { default?: Sodium } & Sodium;
+      const lib: Sodium = mod.default ?? mod;
+      await lib.ready;
+      const missing = REQUIRED.filter((name) => typeof lib[name] !== 'function');
+      if (missing.length > 0) {
+        throw new CryptoError(
+          'UNSUPPORTED_ENVIRONMENT',
+          `libsodium binding is missing: ${missing.join(', ')}`,
+        );
+      }
+      return lib;
+    })().catch((error: unknown) => {
+      cached = undefined;
+      throw error;
+    });
+  }
+  return cached;
+}
+
+export function argon2idAlgorithm(sodium: Sodium): number {
+  return sodium.crypto_pwhash_ALG_ARGON2ID13 ?? ARGON2ID13_FALLBACK;
+}
+
+/** Overwrites secret bytes in place (best effort: JS cannot wipe strings or copies). */
+export function wipe(sodium: Sodium, bytes: Uint8Array): void {
+  if (typeof sodium.memzero === 'function') {
+    sodium.memzero(bytes);
+  } else {
+    bytes.fill(0);
+  }
+}
