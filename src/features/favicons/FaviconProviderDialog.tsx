@@ -1,10 +1,5 @@
-import {
-  Dialog,
-  Portal,
-  RadioButton,
-  Text,
-  useTheme,
-} from "react-native-paper";
+import { Modal, Pressable } from "react-native";
+import { RadioButton, Text, useTheme } from "react-native-paper";
 
 import { FAVICON_PROVIDERS, type FaviconProvider } from "./providers";
 import { setFaviconProvider, useFaviconProvider } from "./setting";
@@ -14,17 +9,55 @@ type Props = {
   onDismiss: () => void;
 };
 
-/** Pick where website icons come from (or turn the download off). */
+/**
+ * Pick where website icons come from (or turn the download off).
+ *
+ * Uses React Native's `Modal` (not Paper's `Dialog`): react-native-paper
+ * 6.0.0-alpha.4 says Dialog's children (`Dialog.Title`, `Dialog.Content`,
+ * etc.) are "no longer rendered" and should be replaced with `title` /
+ * `content` / `actions` / `icon` / `scrollable` props, but that new API isn't
+ * documented anywhere publicly yet (no docs page, no migration guide), so
+ * guessing its shape risks the same kind of silent breakage the FAB
+ * `size="small"` crash was. This mirrors `CategoryNameDialog`, which already
+ * uses this same pattern in this codebase.
+ */
 export default function FaviconProviderDialog({ visible, onDismiss }: Props) {
   const theme = useTheme();
   const provider = useFaviconProvider();
 
-  return (
-    <Portal>
-      <Dialog visible={visible} onDismiss={onDismiss}>
-        <Dialog.Title>Website icons</Dialog.Title>
+  if (!visible) {
+    return null;
+  }
 
-        <Dialog.Content>
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onDismiss}
+    >
+      <Pressable
+        style={{
+          flex: 1,
+          backgroundColor: "rgba(0, 0, 0, 0.5)",
+          justifyContent: "center",
+          padding: 24,
+        }}
+        onPress={onDismiss}
+      >
+        {/* Inner Pressable swallows touches so tapping the dialog doesn't close it. */}
+        <Pressable
+          onPress={() => {}}
+          style={{
+            backgroundColor: theme.colors.surface,
+            borderRadius: 20,
+            padding: 20,
+            gap: 16,
+          }}
+        >
+          <Text variant="titleLarge">Website icons</Text>
+
           <Text
             variant="bodySmall"
             style={{ color: theme.colors.onSurfaceVariant, marginBottom: 8 }}
@@ -51,8 +84,8 @@ export default function FaviconProviderDialog({ visible, onDismiss }: Props) {
               />
             ))}
           </RadioButton.Group>
-        </Dialog.Content>
-      </Dialog>
-    </Portal>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }

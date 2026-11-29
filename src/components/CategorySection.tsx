@@ -80,7 +80,6 @@ function CategorySection({
 
         {categoryId !== null && (
           <IconButton
-            size={18}
             aria-label={`Actions for ${name}`}
             icon={() => (
               <FontAwesome6
