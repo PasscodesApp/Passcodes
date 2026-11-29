@@ -132,7 +132,7 @@ export default function PasswordGeneratorScreenContent() {
 
           <View style={styles.actionContainer}>
             <Button
-              mode="contained"
+              mode="elevated"
               icon={({ size, color }) => (
                 <FontAwesome6
                   name="rotate"
