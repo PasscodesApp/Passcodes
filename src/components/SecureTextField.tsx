@@ -29,6 +29,7 @@ export default function SecureTextField({
       endAccessory={(accessoryProps) => (
         <TextInput.Icon
           {...accessoryProps}
+          aria-label={isPasswordVisible ? "Hide password" : "Show password"}
           onPress={() => {
             setIsPasswordVisible((prev) => {
               // Note: this checks are hard to understand,
