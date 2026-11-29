@@ -5,12 +5,12 @@ const config = {
   // Main Config
   // ----------------------
   APP_NAME: "Passcodes",
-  VERSION: "v4.0.1 - STABLE RC.6",
+  VERSION: "v4.0.1 - STABLE RC.7",
 
   // ----------------------
   // Build Config
   // ----------------------
-  BUILD_VERSION: "v4.0.1-STABLE-RC.6", // same as VERSION, just without spaces.
+  BUILD_VERSION: "v4.0.1-STABLE-RC.7", // same as VERSION, just without spaces.
   BUILD_ANDROID_VERSIONCODE: 11,
   BUILD_IOS_VERSIONCODE: "1.0.0",
 
