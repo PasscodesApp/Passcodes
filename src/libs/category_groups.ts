@@ -3,6 +3,7 @@ import {
   usePasswordRepository,
 } from "@/contexts/RepositoryContext";
 import type { passwords } from "@/db/schema";
+import { sortPasswords, type PasswordSortMode } from "@/libs/password_sort";
 import { UNCATEGORIZED_LABEL } from "@/repositories/CategoryRepository";
 import { useLiveQuery } from "drizzle-orm/expo-sqlite";
 import { useMemo } from "react";
@@ -37,7 +38,11 @@ export type FolderData = {
  * A password whose category no longer exists is treated as Uncategorized, so
  * it can never silently disappear.
  */
-export function useCategoryGroups(query: string, refreshKey = 0) {
+export function useCategoryGroups(
+  query: string,
+  refreshKey = 0,
+  sortMode: PasswordSortMode = "name",
+) {
   const passwordRepository = usePasswordRepository();
   const categoryRepository = useCategoryRepository();
 
@@ -135,7 +140,7 @@ export function useCategoryGroups(query: string, refreshKey = 0) {
           categoryId: category.id,
           name: category.name,
           count: items.length,
-          passwords: items,
+          passwords: sortPasswords(items, sortMode),
         });
       }
     }
@@ -148,12 +153,12 @@ export function useCategoryGroups(query: string, refreshKey = 0) {
         categoryId: null,
         name: UNCATEGORIZED_LABEL,
         count: uncategorized.length,
-        passwords: uncategorized,
+        passwords: sortPasswords(uncategorized, sortMode),
       });
     }
 
     return { groups: groupList, visibleIds: filtered.map((p) => p.id) };
-  }, [passwordList, categoryList, query, resolveCategoryId]);
+  }, [passwordList, categoryList, query, resolveCategoryId, sortMode]);
 
   return {
     groups,
