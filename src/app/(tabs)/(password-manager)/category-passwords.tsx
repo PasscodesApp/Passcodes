@@ -3,11 +3,13 @@ import EmptyState from "@/components/EmptyState";
 import GridToggleButton from "@/components/GridToggleButton";
 import PasswordListItem from "@/components/PasswordListItem";
 import SelectionBar from "@/components/SelectionBar";
+import SortToggleButton from "@/components/SortToggleButton";
 import {
   useCategoryRepository,
   usePasswordRepository,
 } from "@/contexts/RepositoryContext";
 import { useCategoryActions } from "@/libs/category_actions";
+import { sortPasswords, toggleSortMode, useSortMode } from "@/libs/password_sort";
 import {
   clearSelection,
   useSelectionBackHandler,
@@ -44,9 +46,16 @@ export default function CategoryPasswordsScreen() {
   const passwordRepository = usePasswordRepository();
   const categoryRepository = useCategoryRepository();
 
-  const { data: passwordList = [] } = useLiveQuery(
+  const sortMode = useSortMode();
+
+  const { data: rawPasswordList = [] } = useLiveQuery(
     passwordRepository.observeByCategory(categoryId),
     [categoryId],
+  );
+
+  const passwordList = useMemo(
+    () => sortPasswords(rawPasswordList, sortMode),
+    [rawPasswordList, sortMode],
   );
 
   const { data: categoryList = [] } = useLiveQuery(
@@ -79,6 +88,12 @@ export default function CategoryPasswordsScreen() {
           title,
           headerRight: (props) => (
             <View style={{ flexDirection: "row" }}>
+              <SortToggleButton
+                mode={sortMode}
+                color={props.tintColor}
+                onPress={toggleSortMode}
+              />
+
               <GridToggleButton
                 isGrid={numColumns === 2}
                 color={props.tintColor}

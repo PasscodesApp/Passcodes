@@ -4,15 +4,18 @@ import GridToggleButton from "@/components/GridToggleButton";
 import GroupedPasswordList from "@/components/GroupedPasswordList";
 import HomeFab from "@/components/HomeFab";
 import SelectionBar from "@/components/SelectionBar";
+import SortToggleButton from "@/components/SortToggleButton";
 import { useCategoryActions, type CategoryNoun } from "@/libs/category_actions";
 import { UNCATEGORIZED_KEY, useCategoryGroups } from "@/libs/category_groups";
 import { useHomeLayout } from "@/libs/home_layout";
+import { toggleSortMode, useSortMode } from "@/libs/password_sort";
 import {
   clearSelection,
   useSelectionBackHandler,
 } from "@/libs/selection_store";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
+import { View } from "react-native";
 import { useTheme } from "react-native-paper";
 
 export default function LoadPasswordScreen() {
@@ -26,6 +29,8 @@ export default function LoadPasswordScreen() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
+  const sortMode = useSortMode();
+
   const theme = useTheme();
 
   const query = searchQuery.trim().toLowerCase();
@@ -37,6 +42,7 @@ export default function LoadPasswordScreen() {
   const { groups, folders, visibleIds, hasCategories } = useCategoryGroups(
     query,
     refreshKey,
+    sortMode,
   );
 
   const { openCreate, openActions, dialogElement } = useCategoryActions(noun);
@@ -68,14 +74,23 @@ export default function LoadPasswordScreen() {
         options={{
           title: "Password Manager",
           // Always set (never omitted): the header keeps old options
-          // otherwise. Folders have no list/grid switch, so render nothing.
+          // otherwise. Folders have no list/grid switch or sort order (they
+          // show folder tiles, not individual passwords), so render nothing.
           headerRight: (props) =>
             showFolders ? null : (
-              <GridToggleButton
-                isGrid={numColumns === 2}
-                color={props.tintColor}
-                onPress={toggleGrid}
-              />
+              <View style={{ flexDirection: "row" }}>
+                <SortToggleButton
+                  mode={sortMode}
+                  color={props.tintColor}
+                  onPress={toggleSortMode}
+                />
+
+                <GridToggleButton
+                  isGrid={numColumns === 2}
+                  color={props.tintColor}
+                  onPress={toggleGrid}
+                />
+              </View>
             ),
         }}
       >
