@@ -39,10 +39,11 @@ function pickerTypes(format: TransferFormat) {
     return [types.csv, types.plainText, "application/vnd.ms-excel"];
   }
 
-  // `.passcodes` has no registered MIME type, so any file is selectable (the
-  // parser checks the content).
+  // `.passcodes` has no registered MIME type of its own; it is written with
+  // `application/octet-stream` (see `exportService.ts`), so filtering on
+  // that narrows the picker instead of showing every file.
   return format === "passcodes-encrypted"
-    ? ["*/*"]
+    ? ["application/octet-stream", types.plainText]
     : [types.json, types.plainText, "application/octet-stream"];
 }
 

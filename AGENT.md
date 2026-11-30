@@ -55,7 +55,7 @@ file disagree, **the code wins**: fix this file in the same PR.
 | UI | `react-native-paper` `6.0.0-alpha.2` (Material), FontAwesome 6 icons (`@react-native-vector-icons/fontawesome6/static`), `@shopify/flash-list` 2.x for long lists, `react-native-reanimated` 4.x |
 | Data | `drizzle-orm` `^0.45` + `expo-sqlite` (live queries via `useLiveQuery`), `drizzle-kit` for migrations |
 | Key-value settings | `expo-sqlite/kv-store` (sync reads, async writes) |
-| Security | `expo-local-authentication` (biometrics / device credential), `expo-screen-capture`, `react-native-quick-crypto` (secure random) |
+| Security | `expo-local-authentication` (biometrics / device credential), `expo-screen-capture`, `react-native-libsodium` (encryption, secure random) |
 | Files | `@react-native-documents/picker` (open / save-as), `expo-file-system`, `papaparse` (CSV) |
 | Shared logic | `@passcodes/passalgo` (git dependency, tag `v1.0.0`): password generator, strength score, `formatTimestamp` |
 | Native | Two local Expo modules in `modules/` (Kotlin), one Expo config plugin in `plugins/` |
@@ -240,7 +240,7 @@ Pattern to preserve: format, analysis and service modules import **no React Nati
 - `plugins/withProtectUserData` sets `allowBackup=false` and `hasFragileUserData=true` (TODO in `app.config.ts`: allow backup once encryption exists).
 
 ### 7.6 Password generator
-`src/features/password-generator/`. Options + strength come from `@passcodes/passalgo`; randomness is injected (`quickCryptoRandom` from `react-native-quick-crypto`). Length 4-64, default 16, default charset upper+lower.
+`src/features/password-generator/`. Options + strength come from `@passcodes/passalgo`; randomness is injected (`secureRandom`, backed by `features/crypto`'s `randomInt`/libsodium). `useSecureRandomReady()` gates generation until libsodium has loaded (usually immediate). Length 4-64, default 16, default charset upper+lower.
 
 ### 7.7 Website icons
 `src/features/favicons/`. Provider list + URL builder + host validation (`providers.ts`), persistent file cache with refresh rules (`cache.ts`), setting store, hook, provider dialog.

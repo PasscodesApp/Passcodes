@@ -10,7 +10,7 @@ import {
 import Slider from "@react-native-community/slider";
 import FontAwesome6 from "@react-native-vector-icons/fontawesome6/static";
 import * as Clipboard from "expo-clipboard";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button, Card, Divider, useTheme } from "react-native-paper";
 import GeneratorOption from "./GeneratorOption.component";
@@ -18,7 +18,8 @@ import {
   DEFAULT_PASSWORD_OPTIONS,
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
-  quickCryptoRandom,
+  secureRandom,
+  useSecureRandomReady,
 } from "./utils";
 
 const CHARACTER_OPTIONS: {
@@ -51,23 +52,28 @@ const CHARACTER_OPTIONS: {
 export default function PasswordGeneratorScreenContent() {
   const theme = useTheme();
 
+  const randomReady = useSecureRandomReady();
+
   const [options, setOptions] = useState<PasswordGeneratorOptions>(
     DEFAULT_PASSWORD_OPTIONS,
   );
 
-  const [password, setPassword] = useState(() =>
-    generatePassword(options, quickCryptoRandom),
+  // Bumped by `generate()` to force a new password with the same options.
+  // Deriving the password here (instead of its own `useState`) means
+  // nothing needs to set it from an effect once `randomReady` turns true.
+  const [generation, setGeneration] = useState(0);
+
+  const password = useMemo(
+    // `generation` is unused here on purpose: bumping it is what forces a
+    // new password for the same options.
+    () => (randomReady ? generatePassword(options, secureRandom) : ""),
+    [randomReady, options, generation],
   );
 
   const strength = getPasswordStrength(password);
 
-  /*
-   * Change the options and regenerate the password in the same step,
-   * so the password always matches the options (no effect needed).
-   */
   function applyOptions(next: PasswordGeneratorOptions) {
     setOptions(next);
-    setPassword(generatePassword(next, quickCryptoRandom));
   }
 
   function updateOption(key: CharacterType) {
@@ -96,7 +102,7 @@ export default function PasswordGeneratorScreenContent() {
   }
 
   function generate() {
-    setPassword(generatePassword(options, quickCryptoRandom));
+    setGeneration((value) => value + 1);
   }
 
   async function copyPassword() {
@@ -126,6 +132,7 @@ export default function PasswordGeneratorScreenContent() {
 
           <FormTextField
             value={password}
+            placeholder={randomReady ? undefined : "Preparing…"}
             editable={false}
             style={{ fontSize: 16 }}
           />
@@ -142,6 +149,7 @@ export default function PasswordGeneratorScreenContent() {
                 />
               )}
               onPress={generate}
+              disabled={!randomReady}
             >
               Generate
             </Button>
