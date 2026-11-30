@@ -35,8 +35,14 @@ function isCancellation(error: unknown): boolean {
  * content anyway.
  */
 function pickerTypes(format: TransferFormat) {
-  return format === "google-csv"
-    ? [types.csv, types.plainText, "application/vnd.ms-excel"]
+  if (format === "google-csv") {
+    return [types.csv, types.plainText, "application/vnd.ms-excel"];
+  }
+
+  // `.passcodes` has no registered MIME type, so any file is selectable (the
+  // parser checks the content).
+  return format === "passcodes-encrypted"
+    ? ["*/*"]
     : [types.json, types.plainText, "application/octet-stream"];
 }
 

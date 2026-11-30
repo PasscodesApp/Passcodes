@@ -102,7 +102,7 @@ Formats: **Google CSV** and **Passcodes JSON**. Workflow: pick -> read -> parse 
 
 ### Passcodes JSON backup
 
-Shape: `{ format: "passcodes", version, "exported-at", counts: {passwords, categories}, data: { passwords: [...], categories: [...] } }`.
+Shape: `{ format: "passcodes", version, "export-date", counts: {passwords, categories}, data: { passwords: [...], categories: [...] } }`.
 
 | ID | Rule | Source |
 |---|---|---|
@@ -112,15 +112,26 @@ Shape: `{ format: "passcodes", version, "exported-at", counts: {passwords, categ
 | BR-JSON-04 | Per-category rules: non-blank string `name` and a unique positive `_id`. | `parsePasscodesJson` |
 | BR-JSON-05 | Timestamps must be integers in epoch **seconds** within `0 .. 253402300799` (to 9999-12-31 UTC). Invalid ones become null (imported with the import time) and add a warning. Milliseconds, strings and fractions count as invalid. | `readTimestamp`, `libs/timestamp_unixepoch_utils.ts` |
 | BR-JSON-06 | A password pointing at a category that is not in the file is **still imported** (as Uncategorized) with a warning. Unknown sections under `data` are ignored with a warning. Invalid application IDs are dropped. | `parsePasscodesJson` |
-| BR-JSON-07 | The format version constant is currently **0** (pre-stable). It is meant to become 1, with 0 then rejected. Additive changes keep the version; breaking changes increase it. | `PASSCODES_JSON_VERSION` |
+| BR-JSON-07 | The format version is **1**. Version 0 (early test files) is rejected; a newer version is refused. Additive changes keep the version; breaking changes increase it. `export-date` is epoch seconds (informational, a bad value only warns). | `PASSCODES_JSON_VERSION` |
+| BR-JSON-08 | Every password carries `deleted-at` (null = active) and `source`. Deleted passwords are exported and restored into Recently deleted. An invalid `deleted-at` rejects the record; an unknown `source` becomes null (stored as IMPORTED). Full spec: `features/import-export/README.md`. | `formats/passcodesJson.ts` |
+| BR-JSON-09 | Duplicate analysis: active rows compare with active rows only; deleted rows never raise conflicts and are skipped only when an identical row exists, so re-importing a backup adds nothing. | `utils/duplicates.ts` |
+
+### Encrypted Passcodes backup (`.passcodes`)
+
+| ID | Rule | Source |
+|---|---|---|
+| BR-ENC-01 | The file is a text header (`type`, `version`, `encryption-metadata`, `encryption-checksum`, `data-verification`), the line `---- End`, and a base64 body holding the Passcodes JSON encrypted with a password (Argon2id + XChaCha20-Poly1305 via `features/crypto`). | `formats/passcodesEncrypted.ts`, `cipher.ts` |
+| BR-ENC-02 | Locking requires a password of at least 8 characters, typed twice. Opening never checks the length. Passcodes cannot recover a forgotten password. | `BackupPasswordDialog.tsx`, `exportService.ts` |
+| BR-ENC-03 | Import distinguishes: not a backup / newer version / damaged file (hash mismatch) before asking for a password; wrong password (ask again); body failing authentication after the right password (failure, nothing imported). | `importService.unlockEncryptedFile` |
+| BR-ENC-04 | Argon2 settings found in a file are limited (ops 2..8, 19456..131072 KiB) so a hostile file cannot exhaust memory. The checksum and body must share the same key settings. | `features/crypto/format.ts`, `inspectEncryptedBackup` |
 
 ## 6. Export
 
 | ID | Rule | Source |
 |---|---|---|
 | BR-EXP-01 | Export needs identity confirmation first (BR-SEC-04). With no active passwords, export reports "nothing to export". A cancelled Save dialog is not an error. | `ExportScreenContent.tsx`, `services/exportService.ts` |
-| BR-EXP-02 | Exports contain **active passwords only** (soft-deleted are excluded). Passcodes JSON additionally contains **all categories**. Google CSV never contains categories or timestamps. | `exportService.ts` |
-| BR-EXP-03 | File names: `passcodes-export-YYYY-MM-DD.csv` and `passcodes-backup-YYYY-MM-DD.json` (UTC date). The count shown on screen is re-read every time the screen gains focus. | `exportService.ts`, `ExportScreenContent.tsx` |
+| BR-EXP-02 | Google CSV contains **active passwords only** and never categories or timestamps. Passcodes JSON and the encrypted backup contain **all passwords including Recently deleted**, and all categories. | `exportService.ts` |
+| BR-EXP-03 | File names: `passcodes-export-YYYY-MM-DD.csv`, `passcodes-backup-YYYY-MM-DD.json` and `passcodes-backup-YYYY-MM-DD.passcodes` (UTC date). The count shown on screen is re-read every time the screen gains focus. | `exportService.ts`, `ExportScreenContent.tsx` |
 
 ## 7. Password generator
 
@@ -185,4 +196,4 @@ Settings are shared by the native service, the native settings screen and the Re
 
 ## 12. Not implemented yet (do not assume it exists)
 
-Encryption / decryption of the database, backups and exports; encrypted backup files; update checker; backup manager; secure files; other secret/non-secret info stores; key manager; translations; theme customization; supported web target; soft delete for categories; auto-purge of Recently deleted.
+Encryption of the database (the encrypted backup file exists, see BR-ENC); update checker; backup manager; secure files; other secret/non-secret info stores; key manager; translations; theme customization; supported web target; soft delete for categories; auto-purge of Recently deleted.

@@ -16,33 +16,52 @@ import { Button, Card, useTheme } from "react-native-paper";
 
 import FormatSelector from "../components/FormatSelector";
 import { saveTextFile } from "../files";
+import { backupCipher } from "../runtime";
 import { exportPasswords } from "../services/exportService";
-import type { ExportOutcome, TransferFormat } from "../types";
+import { isEncryptedFormat, type ExportOutcome, type TransferFormat } from "../types";
+import usePasswordPrompt from "../usePasswordPrompt";
+
+interface ExportCounts {
+  active: number;
+  deleted: number;
+}
 
 export default function ExportScreenContent() {
   const theme = useTheme();
   const passwordRepository = usePasswordRepository();
   const categoryRepository = useCategoryRepository();
+  const { ask, dialog } = usePasswordPrompt();
 
   const [format, setFormat] = useState<TransferFormat>("google-csv");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<ExportOutcome | null>(null);
 
-  // undefined = loading, null = the count could not be read.
-  const [count, setCount] = useState<number | null | undefined>(undefined);
+  // undefined = loading, null = the counts could not be read.
+  const [counts, setCounts] = useState<ExportCounts | null | undefined>(
+    undefined,
+  );
 
   const runningRef = useRef(false);
 
-  // Re-read from the repository whenever the screen is shown, so the number
-  // is never a stale copy.
+  // Re-read from the repository whenever the screen is shown, so the numbers
+  // are never a stale copy.
   const refreshCount = useCallback(() => {
-    passwordRepository
-      .count()
-      .then(setCount)
-      .catch(() => setCount(null));
+    Promise.all([passwordRepository.count(), passwordRepository.countDeleted()])
+      .then(([active, deleted]) => setCounts({ active, deleted }))
+      .catch(() => setCounts(null));
   }, [passwordRepository]);
 
   useFocusEffect(refreshCount);
+
+  const isBackup = format !== "google-csv";
+
+  // The CSV holds active passwords only; the Passcodes formats hold all.
+  const exportable =
+    counts == null
+      ? counts
+      : isBackup
+        ? counts.active + counts.deleted
+        : counts.active;
 
   async function handleExport() {
     if (runningRef.current) {
@@ -69,11 +88,26 @@ export default function ExportScreenContent() {
         return;
       }
 
+      let encryption: Parameters<typeof exportPasswords>[4];
+
+      if (isEncryptedFormat(format)) {
+        const password = await ask({ mode: "create" });
+
+        if (password === null) {
+          setOutcome({ status: "cancelled" });
+          return;
+        }
+
+        encryption = { cipher: backupCipher, password };
+      }
+
       setOutcome(
         await exportPasswords(
           format,
           { passwords: passwordRepository, categories: categoryRepository },
           saveTextFile,
+          new Date(),
+          encryption,
         ),
       );
     } finally {
@@ -83,14 +117,17 @@ export default function ExportScreenContent() {
     }
   }
 
+  const noun = exportable === 1 ? "password" : "passwords";
   const countLabel =
-    count === undefined
+    exportable === undefined
       ? "Counting passwords…"
-      : count === null
+      : exportable === null || counts == null
         ? "The number of passwords couldn't be read."
-        : count === 0
+        : exportable === 0
           ? "You have no passwords to export yet."
-          : `${count} ${count === 1 ? "password" : "passwords"} will be exported.`;
+          : isBackup && counts.deleted > 0
+            ? `${exportable} ${noun} will be exported, including ${counts.deleted} in Recently deleted.`
+            : `${exportable} ${noun} will be exported.`;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
@@ -99,7 +136,10 @@ export default function ExportScreenContent() {
         style={{ color: theme.colors.onSurfaceVariant }}
       >
         Choose a format. All of your stored passwords are exported
-        {format === "passcodes-json" ? ", together with your categories" : ""}.
+        {isBackup
+          ? ", together with your categories and everything in Recently deleted"
+          : ""}
+        .
       </Text>
 
       <FormatSelector value={format} onChange={setFormat} disabled={busy} />
@@ -113,8 +153,9 @@ export default function ExportScreenContent() {
             variant="bodySmall"
             style={{ color: theme.colors.onSurfaceVariant }}
           >
-            The exported file is not encrypted. Anyone who gets the file can
-            read your passwords, so keep it somewhere safe.
+            {isEncryptedFormat(format)
+              ? "The file is locked with a password you choose next. Keep that password safe: Passcodes can't recover it, and without it the file can't be opened."
+              : "The exported file is not encrypted. Anyone who gets the file can read your passwords, so keep it somewhere safe."}
           </Text>
         </Card.Content>
       </Card>
@@ -131,13 +172,15 @@ export default function ExportScreenContent() {
         )}
         onPress={handleExport}
         loading={busy}
-        disabled={busy || count === 0 || count === undefined}
+        disabled={busy || !exportable}
         aria-label="Export passwords"
       >
         {busy ? "Exporting…" : "Export"}
       </Button>
 
       {outcome ? <ExportStatus outcome={outcome} /> : null}
+
+      {dialog}
     </ScrollView>
   );
 }

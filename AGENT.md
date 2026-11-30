@@ -218,7 +218,7 @@ Flat categories; "Uncategorized" is a virtual group (`category_id IS NULL`). Two
 `src/features/recently-deleted/`. Restore / delete forever, one or all.
 
 ### 7.4 Import / export
-`src/features/import-export/`. See `Business rules.md` section on import/export.
+`src/features/import-export/`. See `BUSINESS_RULES.md` and the format spec in `src/features/import-export/README.md` (Google CSV, Passcodes JSON v1, encrypted `.passcodes`). The encrypted format uses `src/features/crypto` and needs `react-native-libsodium`.
 
 ```
 types.ts                  shared types, TRANSFER_FORMAT_OPTIONS, FAILURE_REASON_TEXT
@@ -329,7 +329,7 @@ Native rules for agents:
 Add a small store like `libs/home_layout.ts` (sync read, async write, `useSyncExternalStore`), use a `feat_<name>` key, define the default in one place, and add the row to `settings.tsx` and to the table in 6.5.
 
 **Add a new import/export format**
-Add a pure `formats/<name>.ts` (parse -> `ParseResult`, serialize), register it in `TransferFormat` and `TRANSFER_FORMAT_OPTIONS`, wire it in `importService.parseFile` and `exportService`, and keep the duplicate analysis untouched (it is format independent).
+Add a pure `formats/<name>.ts` (parse -> `ParseResult`, serialize), register it in `TransferFormat` and `TRANSFER_FORMAT_OPTIONS`, wire it in `importService.parseFile` and `exportService`, and keep the duplicate analysis untouched (it is format independent). Encrypted formats also take an injected cipher (`BackupCipher`) so services stay free of native imports; document the format in `features/import-export/README.md`.
 
 **Add a screen**
 Create the route file under the right group in `src/app`, put reusable content in `features/<x>/ScreenContent.tsx`, wrap in `<Screen>`, register header options in the group's `_layout.tsx`, and use repositories through the context hooks.

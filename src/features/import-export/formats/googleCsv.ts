@@ -185,6 +185,8 @@ export function parseGoogleCsv(text: string): ParseResult {
       categorySourceId: null,
       createdAt: null,
       updatedAt: null,
+      deletedAt: null, // the CSV only ever holds active passwords
+      source: null,
     });
   });
 

@@ -51,8 +51,12 @@ Passcodes only shares information in the following situations:
   internet request, your IP address) to the service you select in Settings.
   You can turn this off. Your usernames and passwords are never sent.
 - **Exports and backups.** When you export your data, a file is created where
-  you choose to save it. Exported files are currently **not encrypted**; anyone
-  who can open the file can read it. You are responsible for keeping it safe.
+  you choose to save it. The Google CSV and Passcodes JSON files are **not
+  encrypted**; anyone who can open them can read them. The encrypted Passcodes
+  backup (`.passcodes`) is locked with a password you choose. Passcodes does not
+  store or recover that password: if you forget it, the file cannot be opened.
+  The JSON and encrypted backups also include items in Recently deleted. You are
+  responsible for keeping exported files safe.
 - **Autofill.** If you enable Autofill, Passcodes provides your saved
   information to the app or website you are using, through your device's
   Autofill system.

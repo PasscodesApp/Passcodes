@@ -17,14 +17,17 @@ import {
   setImportSession,
   useImportOutcome,
 } from "../importSession";
+import { backupCipher } from "../runtime";
 import { commitImport, prepareImport } from "../services/importService";
-import type { TransferFormat } from "../types";
+import { isEncryptedFormat, type TransferFormat } from "../types";
+import usePasswordPrompt from "../usePasswordPrompt";
 import { defaultDecisions } from "../utils/duplicates";
 
 export default function ImportScreenContent() {
   const theme = useTheme();
   const passwordRepository = usePasswordRepository();
   const categoryRepository = useCategoryRepository();
+  const { ask, dialog } = usePasswordPrompt();
 
   const [format, setFormat] = useState<TransferFormat>("google-csv");
   const [busy, setBusy] = useState(false);
@@ -58,6 +61,12 @@ export default function ImportScreenContent() {
         format,
         repositories,
         pickImportText,
+        isEncryptedFormat(format)
+          ? {
+              cipher: backupCipher,
+              requestPassword: (retry) => ask({ mode: "enter", retry }),
+            }
+          : undefined,
       );
 
       if (prepared.status !== "ready") {
@@ -129,6 +138,8 @@ export default function ImportScreenContent() {
       {outcome && outcome.status !== "cancelled" ? (
         <ImportSummary outcome={outcome} />
       ) : null}
+
+      {dialog}
     </ScrollView>
   );
 }

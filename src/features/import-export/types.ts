@@ -10,7 +10,15 @@
 // ---------------------------------------------------------------------------
 
 /** Formats the Import and Export screens offer. */
-export type TransferFormat = "google-csv" | "passcodes-json";
+export type TransferFormat =
+  | "google-csv"
+  | "passcodes-json"
+  | "passcodes-encrypted";
+
+/** Formats whose file is locked with a password the user chooses. */
+export function isEncryptedFormat(format: TransferFormat): boolean {
+  return format === "passcodes-encrypted";
+}
 
 export interface TransferFormatOption {
   value: TransferFormat;
@@ -29,9 +37,71 @@ export const TRANSFER_FORMAT_OPTIONS: readonly TransferFormatOption[] = [
     value: "passcodes-json",
     label: "Passcodes JSON",
     description:
-      "Passcodes backup. Keeps notes, application IDs, categories and timestamps. Not encrypted.",
+      "Passcodes backup. Keeps everything: notes, application IDs, categories, timestamps and Recently deleted. Not encrypted.",
+  },
+  {
+    value: "passcodes-encrypted",
+    label: "Encrypted",
+    description:
+      "Passcodes backup (.passcodes), locked with a password you choose. Keeps everything, like Passcodes JSON. If you forget the password, the file can't be opened.",
   },
 ];
+
+/** Values of `passwords.source` (must match the enum in `db/schema.ts`). */
+export const PASSWORD_SOURCES = ["IMPORTED", "APPLICATION", "AUTOFILL"] as const;
+export type PasswordSource = (typeof PASSWORD_SOURCES)[number];
+
+// ---------------------------------------------------------------------------
+// Encryption (injected, so the services stay free of native code)
+// ---------------------------------------------------------------------------
+
+export type UnlockResult =
+  | { ok: true; json: string }
+  | {
+      ok: false;
+      /**
+       * `wrong-password`: the checksum did not decrypt. `data-tampered`: the
+       * checksum was fine but the data failed its authentication check.
+       */
+      reason: "wrong-password" | "data-tampered";
+    };
+
+/**
+ * What the encrypted backup needs from the crypto layer. The real one is
+ * built in `cipher.ts` on top of `features/crypto`; it never throws for a
+ * wrong password, it returns `ok: false`.
+ */
+export interface BackupCipher {
+  /** Lowercase hex SHA-256. */
+  sha256Hex(bytes: Uint8Array): string;
+  /** One Argon2 run, then locks the known checksum text and the JSON. */
+  seal(
+    password: string,
+    json: string,
+  ): Promise<{ checksum: string; body: string }>;
+  /** One Argon2 run, then opens the checksum, then the data. */
+  unlock(
+    password: string,
+    checksum: string,
+    body: string,
+  ): Promise<UnlockResult>;
+}
+
+/** Everything the encrypted export needs. */
+export interface ExportEncryption {
+  cipher: BackupCipher;
+  password: string;
+}
+
+/** Everything the encrypted import needs. */
+export interface ImportEncryption {
+  cipher: BackupCipher;
+  /**
+   * Asks the user for the backup password. `retry` is true when the previous
+   * one was wrong. Resolves `null` if the user cancels.
+   */
+  requestPassword: (retry: boolean) => Promise<string | null>;
+}
 
 // ---------------------------------------------------------------------------
 // Parsed (format independent) import data
@@ -51,6 +121,10 @@ export interface CandidatePassword {
   /** Raw stored timestamp, or `null` to use the import time. */
   createdAt: number | null;
   updatedAt: number | null;
+  /** Set = the password was in Recently deleted when it was exported. */
+  deletedAt: number | null;
+  /** Where the password came from; `null` = unknown (imported as IMPORTED). */
+  source: PasswordSource | null;
 }
 
 export interface CandidateCategory {
@@ -123,6 +197,8 @@ export interface ExistingPassword {
   username: string;
   password: string;
   updatedAt: number | null;
+  /** Set = the password is in Recently deleted. */
+  deletedAt: number | null;
 }
 
 /**

@@ -31,8 +31,7 @@ Effort: **S** (under a day), **M** (a few days), **L** (a week or more).
 | I-06 | **Domain normalization differs**: JS import compares trim + lower-case; the app stores the domain exactly as typed; the Kotlin autofill save also strips scheme, `www.`, path, port and trailing dot. The same site can become two entries. | `utils/duplicates.ts`, `PasswordWriter.kt`, `DomainHelper.kt` |
 | I-07 | Nothing enforces uniqueness of (domain, username). Kotlin picks "newest updated wins" when duplicates exist; JS import deliberately allows several versions. | `db/schema.ts`, `PasswordWriter.findExisting` |
 | I-08 | The Passcodes JSON carries **category timestamps**, but import creates categories with `repository.create(name)` and **ignores** them. Password timestamps are kept. | `importService.resolveCategories`, `formats/passcodesJson.ts` |
-| I-09 | Import duplicate analysis only looks at **active** passwords. Importing something that sits in Recently deleted creates a second copy. | `importService.prepareImport` (`getAll`) |
-| I-10 | `PASSCODES_JSON_VERSION` is `0` while the file comment says "format version 1". The planned encrypted `.passcodes` format and a v1 spec exist outside the repo only. | `formats/passcodesJson.ts` |
+| I-09 | Import duplicate analysis compares active rows with active rows only; deleted rows are handled separately (fixed for deleted candidates, see BR-JSON-09). | `utils/duplicates.ts` |
 | I-11 | The reserved category name check compares against `UNCATEGORIZED_LABEL` **and** the literal `"uncategorized"`; changing the label would leave the old name reserved. | `CategoryRepository.validateName` |
 
 ### 1.3 Security posture that is uneven
@@ -73,7 +72,7 @@ Effort: **S** (under a day), **M** (a few days), **L** (a week or more).
 | BR-SEC-04 | Identity check on export, removal, raw DB export | Extend to revealing and copying saved passwords (optionally) | P1 / M |
 | BR-IMP-02 | Duplicates only vs. active rows | Also compare against Recently deleted, or offer "restore instead" | P1 / M |
 | BR-IMP-06 | Category timestamps dropped on import | Preserve them, or document as intended | P2 / S |
-| BR-JSON-07 | Version constant `0` | Freeze the format, set to 1, reject 0 (see TODO in code); add the encrypted `.passcodes` container | P1 / M |
+| BR-ENC-02 | Backup password only has a length rule | Add a strength hint; consider a key-file or recovery option | P2 / M |
 | BR-DB-05/06 | Legacy recovery can duplicate | Add a completion marker and de-duplicate by (domain, username, password), or retire them after a few releases | P2 / S |
 | BR-SEC-06 | Screenshot blocking only on reveal | Fix wording; consider blocking the whole app (recents thumbnail and screenshots) as the stronger default | P1 / S |
 | Domain rule (new) | Three different normalizations | Define one `normalizeDomain` and mirror it in Kotlin; apply at save time | P1 / M |
