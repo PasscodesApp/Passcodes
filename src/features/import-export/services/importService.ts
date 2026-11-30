@@ -67,7 +67,7 @@ async function unlockEncryptedFile(
 ): Promise<Unlocked> {
   const { cipher, requestPassword } = encryption;
 
-  const inspected = inspectEncryptedBackup(text, (bytes) =>
+  const inspected = await inspectEncryptedBackup(text, (bytes) =>
     cipher.sha256Hex(bytes),
   );
 

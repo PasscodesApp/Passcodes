@@ -103,7 +103,7 @@ export async function exportPasswords(
         request = {
           fileName: `passcodes-backup-${dateStamp(now)}.${ENCRYPTED_FILE_EXTENSION}`,
           mimeType: "application/octet-stream",
-          content: serializeEncryptedBackup(sealed, (bytes) =>
+          content: await serializeEncryptedBackup(sealed, (bytes) =>
             encryption.cipher.sha256Hex(bytes),
           ),
         };

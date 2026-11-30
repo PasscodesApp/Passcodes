@@ -61,7 +61,7 @@ const MAX_HEADER_CHARS = 4096;
 const KEY_PATTERN = /^[a-z0-9-]+$/;
 const VERIFICATION_PATTERN = /^sha256:[0-9a-f]{64}$/;
 
-export type SHA256Hex = (bytes: Uint8Array) => string;
+export type SHA256Hex = (bytes: Uint8Array) => Promise<string>;
 
 /** Fixed codes: safe to show and log, they never contain file content. */
 export type EncryptedBackupErrorCode =
@@ -101,11 +101,11 @@ export interface EncryptedBackupFile {
 // ---------------------------------------------------------------------------
 
 /** Builds the file text from the two crypto payloads. */
-export function serializeEncryptedBackup(
+export async function serializeEncryptedBackup(
   parts: { checksum: string; body: string },
   sha256Hex: SHA256Hex,
-): string {
-  const digest = sha256Hex(base64Decode(parts.body));
+): Promise<string> {
+  const digest = await sha256Hex(base64Decode(parts.body));
 
   return [
     `type: ${ENCRYPTED_FILE_TYPE}`,
@@ -191,10 +191,10 @@ function splitFile(text: string): RawBackup | EncryptedBackupErrorCode {
  * header rules, `data-verification`, and that both payloads carry the same
  * key settings (so opening the file costs one Argon2 run).
  */
-export function inspectEncryptedBackup(
+export async function inspectEncryptedBackup(
   text: string,
   sha256Hex: SHA256Hex,
-): EncryptedBackupResult {
+): Promise<EncryptedBackupResult> {
   const split = splitFile(text);
 
   if (typeof split === "string") {
@@ -249,7 +249,7 @@ export function inspectEncryptedBackup(
     return failure("file-corrupted");
   }
 
-  if (sha256Hex(bodyBytes) !== verification.slice("sha256:".length)) {
+  if ((await sha256Hex(bodyBytes)) !== verification.slice("sha256:".length)) {
     return failure("file-corrupted");
   }
 

@@ -17,7 +17,7 @@ formats/googleCsv.ts          pure: parse + serialize Google CSV
 formats/passcodesJson.ts      pure: parse + serialize Passcodes JSON v1
 formats/passcodesEncrypted.ts pure: header parse/serialize of the .passcodes container
 cipher.ts                     BackupCipher: password -> seal/unlock, built on features/crypto
-runtime.ts                    the only place that binds real SHA-256 (react-native-quick-crypto)
+runtime.ts                    the only place that binds real SHA-256 (features/crypto's sha256Hex, libsodium)
 services/exportService.ts     export flow (repositories, save callback and cipher are injected)
 services/importService.ts     prepare (pick, unlock, parse, analyse) and commit
 utils/duplicates.ts           duplicate / conflict analysis (format independent)

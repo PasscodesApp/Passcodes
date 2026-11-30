@@ -73,7 +73,7 @@ export type UnlockResult =
  */
 export interface BackupCipher {
   /** Lowercase hex SHA-256. */
-  sha256Hex(bytes: Uint8Array): string;
+  sha256Hex(bytes: Uint8Array): Promise<string>;
   /** One Argon2 run, then locks the known checksum text and the JSON. */
   seal(
     password: string,

@@ -70,6 +70,7 @@ whether `ok` is true.
 | `derivedKey.ts` | `deriveKey`, `DerivedKey`, `readDescriptor` |
 | `format.ts`, `FORMAT.md` | Byte layout and its spec (the contract for Kotlin) |
 | `core.ts`, `sodium.ts`, `encoding.ts` | Internals, libsodium wrapper, UTF-8 and base64 |
+| `hash.ts` | `sha256Hex` — plain SHA-256 for damage detection (import/export's `.passcodes` files), not for secrets |
 | `vectors.ts`, `testing.ts`, `__tests__/` | Reference vector and the two sync tests |
 
 ## Limits

@@ -35,6 +35,8 @@ export interface Sodium {
     key: Uint8Array,
   ): Uint8Array;
   randombytes_buf(length: number): Uint8Array;
+  /** Plain (unkeyed) SHA-256. Used for damage detection, never for secrets. */
+  crypto_hash_sha256?(message: Uint8Array): Uint8Array;
   memzero?(bytes: Uint8Array): void;
 }
 

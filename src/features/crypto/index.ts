@@ -14,3 +14,4 @@ export { deriveKey, readDescriptor, DerivedKey, type DeriveKeyOptions } from './
 export { CryptoError, DecryptionError, type CryptoErrorCode } from './errors';
 export { DEFAULT_KDF_PARAMS, KDF_LIMITS, FORMAT_VERSION, type KdfParams } from './constants';
 export { runCryptoSelfTest, type SelfTestResult } from './selfTest';
+export { sha256Hex } from './hash';
