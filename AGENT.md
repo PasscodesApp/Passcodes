@@ -341,8 +341,7 @@ Call `confirmIdentity("<reason>")` and treat anything other than `isAuthenticate
 
 Do not "fix" these silently; raise them or fix them deliberately in a dedicated PR.
 
-1. **No encryption yet** for the DB, exported files, autofill personal details. `allowBackup` is forced off until it exists.
-2. **Passcodes JSON version is `0`** (`PASSCODES_JSON_VERSION`), while the file header comment says "format version 1". Intended to become 1 (and version 0 invalid) once the format is stable.
+1. **No encryption yet** for the DB or autofill personal details. `allowBackup` is forced off until it exists. Exported/backup files can be encrypted: see the `.passcodes` format (`features/crypto`, `features/import-export`).
 3. **Delete category with "Delete passwords too"**: the confirmation says "permanently ... can't be undone", but `CategoryRepository.delete(id, "delete")` only **soft-deletes** the passwords (they appear in Recently deleted, category cleared). Text and behavior disagree.
 4. **Legacy recovery screens can duplicate rows.** "Clear Previous Result (Unsafe)" on the GetBack screen resets the Room-migration marker and re-running inserts the old rows again; the Data Recovery screen (`test2.db`) has no marker at all and copies its rows every time it opens. Neither de-duplicates.
 5. `categories` has a TODO for soft delete (`deleted_at`); category delete is permanent today.

@@ -13,7 +13,7 @@ export const VECTOR = {
   opsLimit: 3,
   memLimitKiB: 65536,
   payload:
-    'AQEAAAADAAEAAAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicbWNZTy00di2v6xxjqAvOWtVhkN+E9SBP5Zp0wu8klVXXBJEKZlEkzw99BJ4tgbA==',
+    'AgEAAAADAAEAAAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJidJOKUgqCF57xjA52krpYTgxJzaTI8WtIFj+e0lrcky3s9e/EMBsjHP5flVCTCA1N4f/x1LH8jEBXw+z8+2sstZudDBZg26BlUm',
 } as const;
 
 export function hexToBytes(hex: string): Uint8Array {

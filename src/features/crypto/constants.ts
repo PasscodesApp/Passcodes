@@ -5,8 +5,16 @@
  * FORMAT_VERSION, so old data stays readable. See FORMAT.md.
  */
 
-/** Payload format version (first byte of every payload). */
-export const FORMAT_VERSION = 1;
+/**
+ * Payload format version (first byte of every payload).
+ *
+ * 2: the header is encrypted as a prefix of the plaintext and checked back
+ * on decrypt, instead of being passed as the AEAD "additional data"
+ * parameter (version 1, never shipped to a real device: react-native-libsodium
+ * only accepts a string there, not raw bytes). See FORMAT.md and
+ * `core.ts`'s `sealWithNonce`/`open`.
+ */
+export const FORMAT_VERSION = 2;
 
 /** KDF identifier stored in the header: 1 = Argon2id v1.3 (libsodium crypto_pwhash). */
 export const KDF_ARGON2ID13 = 1;
@@ -20,7 +28,8 @@ export const TAG_BYTES = 16;
 
 /** version(1) + kdfId(1) + opsLimit(4) + memLimitKiB(4) + salt(16) */
 export const HEADER_BYTES = 26;
-export const MIN_PAYLOAD_BYTES = HEADER_BYTES + NONCE_BYTES + TAG_BYTES;
+/** Ciphertext holds the header again (checked on decrypt) plus the tag, at minimum. */
+export const MIN_PAYLOAD_BYTES = HEADER_BYTES + NONCE_BYTES + HEADER_BYTES + TAG_BYTES;
 
 export interface KdfParams {
   /** Argon2 passes over memory (libsodium "opslimit"). */

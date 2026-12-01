@@ -1,17 +1,21 @@
 /**
  * Payload layout (all integers big-endian). Full spec: FORMAT.md
  *
- *   offset  size  field
- *        0     1  format version            (1)
- *        1     1  KDF id                    (1 = Argon2id v1.3)
- *        2     4  opsLimit                  (Argon2 passes)
- *        6     4  memLimitKiB               (Argon2 memory in KiB)
- *       10    16  salt
- *       26    24  nonce                     (XChaCha20-Poly1305)
- *       50   n+16 ciphertext || Poly1305 tag
+ *   offset    size  field
+ *        0       1  format version            (2)
+ *        1       1  KDF id                    (1 = Argon2id v1.3)
+ *        2       4  opsLimit                  (Argon2 passes)
+ *        6       4  memLimitKiB               (Argon2 memory in KiB)
+ *       10      16  salt
+ *       26      24  nonce                     (XChaCha20-Poly1305)
+ *       50  26+n+16 ciphertext of (header || plaintext), + Poly1305 tag
  *
- * Bytes 0..25 (the "header") are authenticated as AEAD associated data, so
- * changing the version, KDF settings or salt makes decryption fail.
+ * Bytes 0..25 (the "header") are stored once in clear here, and are bound to
+ * the ciphertext by being encrypted again as its first 26 bytes: decrypting
+ * and checking that prefix matches is what makes changing the version, KDF
+ * settings or salt fail decryption (see `core.ts`'s `sealWithNonce`/`open`).
+ * Not AEAD associated data: react-native-libsodium only accepts a string
+ * there, not raw bytes.
  */
 import {
   FORMAT_VERSION,

@@ -8,7 +8,7 @@ import {
   NONCE_BYTES,
   type KdfParams,
 } from './constants';
-import { concatBytes, utf8Encode } from './encoding';
+import { bytesEqual, concatBytes, utf8Encode } from './encoding';
 import { CryptoError, DecryptionError } from './errors';
 import { assertSafeKdfParams } from './format';
 import { argon2idAlgorithm, type Sodium } from './sodium';
@@ -72,7 +72,19 @@ export async function deriveKeyBytes(
   return key;
 }
 
-/** Encrypts with an explicit nonce. Only called with a fresh random nonce, except from testing.ts. */
+/**
+ * Encrypts with an explicit nonce. Only called with a fresh random nonce, except from testing.ts.
+ *
+ * `headerBytes` (version, KDF settings, salt) is bound to the ciphertext by
+ * being encrypted as a prefix of the plaintext, not passed as the AEAD
+ * "additional data" parameter: at least one libsodium binding this app runs
+ * on (react-native-libsodium) only accepts a plain string there, not raw
+ * bytes, so a binary associated-data parameter cannot be relied on across
+ * platforms. Encrypting `header || plaintext` and checking the header back
+ * on `open()` gives the identical guarantee (changing the header makes
+ * decryption fail) using only the single, universally supported
+ * message-only AEAD call. See FORMAT.md.
+ */
 export function sealWithNonce(
   sodium: Sodium,
   key: Uint8Array,
@@ -81,8 +93,8 @@ export function sealWithNonce(
   plaintext: Uint8Array,
 ): Uint8Array {
   const ciphertext = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(
-    plaintext,
-    headerBytes, // associated data: authenticates version, KDF settings and salt
+    concatBytes(headerBytes, plaintext),
+    null,
     null,
     nonce,
     key,
@@ -100,7 +112,13 @@ export function seal(
   return sealWithNonce(sodium, key, headerBytes, sodium.randombytes_buf(NONCE_BYTES), plaintext);
 }
 
-/** Verifies and decrypts. Any failure becomes one generic DecryptionError. */
+/**
+ * Verifies and decrypts. `ciphertext` decrypts to `headerBytes || plaintext`
+ * (see `sealWithNonce`); a header that does not match the one stored
+ * alongside the payload is treated exactly like a failed AEAD tag, since it
+ * means the header was tampered with after encryption. Any failure becomes
+ * one generic DecryptionError.
+ */
 export function open(
   sodium: Sodium,
   key: Uint8Array,
@@ -108,9 +126,17 @@ export function open(
   nonce: Uint8Array,
   ciphertext: Uint8Array,
 ): Uint8Array {
+  let decrypted: Uint8Array;
   try {
-    return sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(null, ciphertext, headerBytes, nonce, key);
+    decrypted = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(null, ciphertext, null, nonce, key);
   } catch {
     throw new DecryptionError();
   }
+  if (
+    decrypted.length < headerBytes.length ||
+    !bytesEqual(decrypted.subarray(0, headerBytes.length), headerBytes)
+  ) {
+    throw new DecryptionError();
+  }
+  return decrypted.subarray(headerBytes.length);
 }
