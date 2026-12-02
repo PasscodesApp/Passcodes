@@ -286,7 +286,9 @@ export async function inspectEncryptedBackup(
   try {
     bodyBytes = base64Decode(body);
   } catch {
-    console.error("ENCRYPTED FILE ERROR: file-corrupted");
+    // Caught without binding the error, for the same reason as the JSON
+    // parser above: nothing from the file content should reach the log.
+    console.error("Import: the encrypted backup's body isn't valid base64.");
     return failure("file-corrupted");
   }
 

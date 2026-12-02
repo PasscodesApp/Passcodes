@@ -208,8 +208,9 @@ export function parsePasscodesJson(text: string): ParseResult {
   try {
     root = JSON.parse(content);
   } catch {
-    // this is done to prevent the invalid log in logcat for sensetive data
-    console.error("JSONFORMAT ERROR: The file isn't valid JSON.");
+    // Caught without binding the error: JSON.parse's message can quote a
+    // snippet of the bad content, which may hold real password data.
+    console.error("Import: the file isn't valid JSON.");
     return { ok: false, error: "The file isn't valid JSON." };
   }
 
