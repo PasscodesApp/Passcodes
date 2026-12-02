@@ -135,6 +135,7 @@ version: 1
 encryption-metadata: password-protected; argon2id; xchacha20-poly1305
 encryption-checksum: <base64>
 data-verification: sha256:<64 hex characters>
+encrypted-at: <unix epoch seconds>
 ---- End
 <base64>
 ```
@@ -146,7 +147,7 @@ data-verification: sha256:<64 hex characters>
 3. A header line is `key: value`. Keys are lowercase letters, digits and hyphens.
 4. Line 1 is `type`, line 2 is `version`; other keys follow in any order. Duplicate keys reject the file. Unknown keys are ignored.
 5. Everything after `---- End` is the body: one base64 string.
-6. The header does not describe the contents (no counts, no dates).
+6. The header does not describe the contents otherwise (no counts, no record dates).
 
 **Keys**
 
@@ -157,6 +158,7 @@ data-verification: sha256:<64 hex characters>
 | `encryption-metadata` | first word is the lock mode, `password-protected`. The rest is for humans only |
 | `encryption-checksum` | the text `passcodes encrypt v1 checksum`, encrypted with the **same key** as the body. If it decrypts, the password is right |
 | `data-verification` | `sha256:` + SHA-256 of the **decoded body bytes**. If it does not match, the file is damaged or incomplete |
+| `encrypted-at` | when the file was exported, as Unix epoch seconds. Optional on read (older files don't have it) and unauthenticated like the rest of the header, so it is informational only — never trusted for anything security related |
 | body | the crypto payload of the JSON backup |
 
 **Three different checks, three different messages**
@@ -185,7 +187,7 @@ Locking a backup needs a password of at least 8 characters (opening never checks
 
 ### Reference file (for other implementations, e.g. the Kotlin module)
 
-Password: `correct horse battery staple`. It must decrypt to a JSON with one password (`example.com`, `alice@example.com`, `s3cret-päss`, `category-id` 2) and one category (`Shopping`). It was produced independently with the real libsodium, using fixed salt and nonces.
+Password: `correct horse battery staple`. It must decrypt to a JSON with one password (`example.com`, `alice@example.com`, `s3cret-päss`, `category-id` 2) and one category (`Shopping`). It was produced independently with the real libsodium, using fixed salt and nonces. It predates `encrypted-at` and has no such line, which readers must accept (the field is optional).
 
 ```text
 type: encrypt-backup

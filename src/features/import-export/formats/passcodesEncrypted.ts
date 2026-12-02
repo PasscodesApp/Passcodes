@@ -11,6 +11,7 @@
  * encryption-metadata: password-protected; argon2id; xchacha20-poly1305
  * encryption-checksum: <base64 crypto payload of "passcodes encrypt v1 checksum">
  * data-verification: sha256:<64 hex characters>
+ * encrypted-at: <unix epoch seconds>
  * ---- End
  * <base64 crypto payload of the Passcodes JSON backup>
  * ```
@@ -29,7 +30,13 @@
  *   body. If it decrypts, the password is right.
  * - `data-verification`: SHA-256 of the body's decoded bytes. If it does not
  *   match, the file is damaged or incomplete.
- * - The header says nothing about the contents (no counts, no dates).
+ * - `encrypted-at`: when the file was exported, as Unix epoch seconds. Like
+ *   the rest of the header it is plain text and not authenticated, so it is
+ *   informational only (shown to the user, never trusted for anything
+ *   security related). Optional on read, so backups written before this
+ *   field existed still open; always written going forward.
+ * - The header says nothing about the contents otherwise (no counts, no
+ *   record dates).
  * - The header itself is not authenticated, so nothing security related is
  *   trusted from it: editing a header line can at worst make the file be
  *   refused.
@@ -37,6 +44,10 @@
 
 import { base64Decode, bytesEqual } from "@/features/crypto/encoding";
 import { parsePayload } from "@/features/crypto/format";
+import {
+  MAX_UNIX_TIMESTAMP_SECONDS,
+  MIN_UNIX_TIMESTAMP_SECONDS,
+} from "@/libs/timestamp_unixepoch_utils";
 
 export const ENCRYPTED_FILE_TYPE = "encrypt-backup";
 export const ENCRYPTED_FILE_VERSION = 1;
@@ -60,6 +71,7 @@ const MAX_HEADER_LINES = 16;
 const MAX_HEADER_CHARS = 4096;
 const KEY_PATTERN = /^[a-z0-9-]+$/;
 const VERIFICATION_PATTERN = /^sha256:[0-9a-f]{64}$/;
+const ENCRYPTED_AT_PATTERN = /^\d+$/;
 
 export type SHA256Hex = (bytes: Uint8Array) => Promise<string>;
 
@@ -94,6 +106,12 @@ export interface EncryptedBackupFile {
   encryptionChecksum: string;
   /** Crypto payload (base64) of the Passcodes JSON. */
   body: string;
+  /**
+   * When the file was exported (Unix epoch seconds), from the unauthenticated
+   * header. `null` for a file written before this field existed, or whose
+   * `encrypted-at` value didn't parse (not a reason to reject the file).
+   */
+  encryptedAt: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,8 +122,10 @@ export interface EncryptedBackupFile {
 export async function serializeEncryptedBackup(
   parts: { checksum: string; body: string },
   sha256Hex: SHA256Hex,
+  now: Date = new Date(),
 ): Promise<string> {
   const digest = await sha256Hex(base64Decode(parts.body));
+  const encryptedAt = Math.floor(now.getTime() / 1000);
 
   return [
     `type: ${ENCRYPTED_FILE_TYPE}`,
@@ -113,6 +133,7 @@ export async function serializeEncryptedBackup(
     `encryption-metadata: ${ENCRYPTION_MODE_PASSWORD}; argon2id; xchacha20-poly1305`,
     `encryption-checksum: ${parts.checksum}`,
     `data-verification: sha256:${digest}`,
+    `encrypted-at: ${encryptedAt}`,
     HEADER_END_LINE,
     parts.body,
     "",
@@ -241,6 +262,25 @@ export async function inspectEncryptedBackup(
     return failure("file-corrupted");
   }
 
+  const encryptedAtText = header.get("encrypted-at");
+  let encryptedAt: number | null = null;
+
+  if (encryptedAtText !== undefined) {
+    const parsed = ENCRYPTED_AT_PATTERN.test(encryptedAtText)
+      ? Number(encryptedAtText)
+      : NaN;
+
+    if (
+      Number.isSafeInteger(parsed) &&
+      parsed >= MIN_UNIX_TIMESTAMP_SECONDS &&
+      parsed <= MAX_UNIX_TIMESTAMP_SECONDS
+    ) {
+      encryptedAt = parsed;
+    }
+    // An unparsable or out-of-range value is ignored, not a reason to reject
+    // the file: the header is informational and unauthenticated anyway.
+  }
+
   let bodyBytes: Uint8Array;
 
   try {
@@ -276,5 +316,8 @@ export async function inspectEncryptedBackup(
     );
   }
 
-  return { ok: true, file: { encryptionChecksum: checksum, body } };
+  return {
+    ok: true,
+    file: { encryptionChecksum: checksum, body, encryptedAt },
+  };
 }

@@ -120,7 +120,7 @@ Shape: `{ format: "passcodes", version, "export-date", counts: {passwords, categ
 
 | ID | Rule | Source |
 |---|---|---|
-| BR-ENC-01 | The file is a text header (`type`, `version`, `encryption-metadata`, `encryption-checksum`, `data-verification`), the line `---- End`, and a base64 body holding the Passcodes JSON encrypted with a password (Argon2id + XChaCha20-Poly1305 via `features/crypto`). | `formats/passcodesEncrypted.ts`, `cipher.ts` |
+| BR-ENC-01 | The file is a text header (`type`, `version`, `encryption-metadata`, `encryption-checksum`, `data-verification`, `encrypted-at`), the line `---- End`, and a base64 body holding the Passcodes JSON encrypted with a password (Argon2id + XChaCha20-Poly1305 via `features/crypto`). `encrypted-at` (export time, Unix epoch seconds) is informational and unauthenticated, and optional on read for backups written before it existed. | `formats/passcodesEncrypted.ts`, `cipher.ts` |
 | BR-ENC-02 | Locking requires a password of at least 8 characters, typed twice. Opening never checks the length. Passcodes cannot recover a forgotten password. | `BackupPasswordDialog.tsx`, `exportService.ts` |
 | BR-ENC-03 | Import distinguishes: not a backup / newer version / damaged file (hash mismatch) before asking for a password; wrong password (ask again); body failing authentication after the right password (failure, nothing imported). | `importService.unlockEncryptedFile` |
 | BR-ENC-04 | Argon2 settings found in a file are limited (ops 2..8, 19456..131072 KiB) so a hostile file cannot exhaust memory. The checksum and body must share the same key settings. | `features/crypto/format.ts`, `inspectEncryptedBackup` |
