@@ -7,7 +7,7 @@ both from **libsodium**.
 ## Setup
 
 ```bash
-npm install react-native-libsodium @noble/hashes@^1.8.0
+npm install react-native-libsodium @noble/hashes@^2.4.0
 npm install -D libsodium-wrappers-sumo     # only for the Jest test
 ```
 
