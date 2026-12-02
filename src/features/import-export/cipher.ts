@@ -15,7 +15,7 @@ import { ENCRYPTION_CHECKSUM_TEXT } from "./formats/passcodesEncrypted";
 import type { BackupCipher } from "./types";
 
 export function createBackupCipher(
-  sha256Hex: (bytes: Uint8Array) => string,
+  sha256Hex: (bytes: Uint8Array) => Promise<string>,
 ): BackupCipher {
   return {
     sha256Hex,
