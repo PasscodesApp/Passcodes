@@ -29,6 +29,12 @@ export default function SettingsLayout() {
         name="export-passwords"
         options={{ title: "Export passwords", headerShown: true }}
       />
+
+      {/* SCAFFOLDING: debug screen, remove before merging to feat/crypto. */}
+      <Stack.Screen
+        name="encryption-test"
+        options={{ title: "Encryption test", headerShown: true }}
+      />
     </Stack>
   );
 }
