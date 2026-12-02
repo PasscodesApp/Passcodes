@@ -301,16 +301,15 @@ export default function SettingsScreen() {
           </List.Section>
         </Card>
 
-        {/* SCAFFOLDING: debug-only, remove before merging to feat/crypto. */}
         <Card>
           <List.Section style={{ margin: 15 }}>
             <List.Item
-              title="Encryption test"
-              description="Debug screen: try encrypt/decrypt in isolation"
+              title="Encrypt text"
+              description="Protect a note or secret with a password"
               left={(props) => (
                 <FontAwesome6
                   {...props}
-                  name="flask"
+                  name="lock"
                   iconStyle="solid"
                   size={20}
                 />
@@ -323,7 +322,7 @@ export default function SettingsScreen() {
                   size={20}
                 />
               )}
-              onPress={() => router.navigate("/encryption-test")}
+              onPress={() => router.navigate("/encrypt-text")}
             />
           </List.Section>
         </Card>

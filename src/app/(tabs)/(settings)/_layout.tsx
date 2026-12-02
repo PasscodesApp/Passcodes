@@ -30,10 +30,9 @@ export default function SettingsLayout() {
         options={{ title: "Export passwords", headerShown: true }}
       />
 
-      {/* SCAFFOLDING: debug screen, remove before merging to feat/crypto. */}
       <Stack.Screen
-        name="encryption-test"
-        options={{ title: "Encryption test", headerShown: true }}
+        name="encrypt-text"
+        options={{ title: "Encrypt text", headerShown: true }}
       />
     </Stack>
   );
