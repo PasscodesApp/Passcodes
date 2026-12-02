@@ -44,11 +44,11 @@
  *   changes meaning (format, version, counts, a bad `deleted-at`).
  */
 
+import { parseApplicationIds } from "@/libs/application_ids";
 import {
   MAX_UNIX_TIMESTAMP_SECONDS,
   MIN_UNIX_TIMESTAMP_SECONDS,
 } from "@/libs/timestamp_unixepoch_utils";
-import { parseApplicationIds } from "@/libs/application_ids";
 import { UNCATEGORIZED_LABEL } from "@/repositories/CategoryRepository";
 import {
   PASSWORD_SOURCES,
@@ -208,6 +208,8 @@ export function parsePasscodesJson(text: string): ParseResult {
   try {
     root = JSON.parse(content);
   } catch {
+    // this is done to prevent the invalid log in logcat for sensetive data
+    console.error("JSONFORMAT ERROR: The file isn't valid JSON.");
     return { ok: false, error: "The file isn't valid JSON." };
   }
 

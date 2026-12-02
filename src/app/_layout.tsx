@@ -12,9 +12,9 @@ import { PaperProvider } from "react-native-paper";
 import { runCryptoSelfTest } from "@/features/crypto";
 
 export default function RootLayout() {
-  runCryptoSelfTest().then((result) =>
-    console.log("Crypto self-test:", result),
-  );
+  runCryptoSelfTest()
+    .then((result) => console.log("Crypto self-test:", result))
+    .catch((error) => console.error("Crypto self-test:", error));
 
   let systemScheme = useColorScheme();
   let isDarkScheme = systemScheme === "dark";

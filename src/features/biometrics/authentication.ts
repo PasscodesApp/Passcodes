@@ -87,7 +87,8 @@ export function createAuthenticator(backend: AuthBackend): Authenticator {
 
       try {
         secured = await backend.hasDeviceSecurity();
-      } catch {
+      } catch (e: unknown) {
+        console.error(e);
         // Unknown: ask anyway. A missing answer must not turn into "open".
         secured = true;
       }
@@ -111,7 +112,8 @@ export function createAuthenticator(backend: AuthBackend): Authenticator {
       }
 
       return { status: "failed" };
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       return { status: "error" };
     }
   }

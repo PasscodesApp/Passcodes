@@ -246,6 +246,7 @@ export async function inspectEncryptedBackup(
   try {
     bodyBytes = base64Decode(body);
   } catch {
+    console.error("ENCRYPTED FILE ERROR: file-corrupted");
     return failure("file-corrupted");
   }
 

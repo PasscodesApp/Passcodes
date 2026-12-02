@@ -23,6 +23,7 @@ import { inspectEncryptedBackup } from "../formats/passcodesEncrypted";
 import { parsePasscodesJson } from "../formats/passcodesJson";
 import {
   FAILURE_REASON_TEXT,
+  isEncryptedFormat,
   type CandidateCategory,
   type FailureReason,
   type FailureSummaryLine,
@@ -33,7 +34,6 @@ import {
   type ParseResult,
   type PrepareOutcome,
   type TransferFormat,
-  isEncryptedFormat,
 } from "../types";
 import {
   analyzeImport,
@@ -83,7 +83,8 @@ async function unlockEncryptedFile(
 
     try {
       password = await requestPassword(retry);
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       return { status: "cancelled" };
     }
 
@@ -107,7 +108,8 @@ async function unlockEncryptedFile(
       }
 
       retry = true;
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       return {
         status: "failed",
         message: "The backup couldn't be opened. Nothing was imported.",
@@ -131,7 +133,8 @@ export async function prepareImport(
 
   try {
     text = await pickText(format);
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return {
       status: "failed",
       message: "The selected file couldn't be read. Nothing was imported.",
@@ -148,7 +151,8 @@ export async function prepareImport(
     if (!encryption) {
       return {
         status: "failed",
-        message: "Encrypted backups can't be opened here. Nothing was imported.",
+        message:
+          "Encrypted backups can't be opened here. Nothing was imported.",
       };
     }
 
@@ -193,7 +197,8 @@ export async function prepareImport(
       updatedAt: row.updatedAt,
       deletedAt: row.deletedAt,
     }));
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return {
       status: "failed",
       message: "Your saved passwords couldn't be read. Nothing was imported.",
@@ -239,7 +244,8 @@ async function resolveCategories(
     for (const category of await repository.getAll()) {
       idByName.set(normalizeCategoryName(category.name), category.id);
     }
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return { idBySource, created: 0, failed: candidates.length };
   }
 
@@ -260,7 +266,8 @@ async function resolveCategories(
       idByName.set(key, category.id);
       idBySource.set(candidate.sourceId, category.id);
       created += 1;
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       // Invalid or reserved name: its passwords are imported as uncategorized.
       failed += 1;
     }
@@ -335,7 +342,8 @@ export async function commitImport(
       const result = await repositories.passwords.importMany(rows);
       insertedRowIndexes = result.insertedIndexes;
       failedRowIndexes = result.failedIndexes;
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       failedRowIndexes = rows.map((_, index) => index);
     }
   }
@@ -365,7 +373,8 @@ export async function commitImport(
     try {
       await repositories.passwords.deleteMany(idsToRemove);
       removed = idsToRemove.length;
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       warnings.push("Some existing passwords couldn't be removed.");
     }
   }

@@ -102,7 +102,8 @@ export async function pickImportText(
   } finally {
     try {
       localFile.delete();
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       // Best effort: it is in the cache directory anyway.
     }
   }
@@ -151,7 +152,8 @@ export async function saveTextFile({
   } finally {
     try {
       temporary.delete();
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       // Best effort.
     }
   }

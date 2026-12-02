@@ -3,10 +3,10 @@ import { passwords } from "@/db/schema";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { CURRENT_TIMESTAMP_SQL } from "@/libs/timestamp_unixepoch_utils";
+import { pickEditablePasswordFields } from "./passwordChanges";
 
 /** Evaluated by SQLite (`sql.raw`), not bound as a text value. */
 const NOW = sql.raw(CURRENT_TIMESTAMP_SQL);
-import { pickEditablePasswordFields } from "./passwordChanges";
 
 /** SQLite limits the number of bound variables, so big batches are chunked. */
 const BATCH_SIZE = 500;
@@ -214,12 +214,14 @@ export class PasswordRepository {
         });
 
         slice.forEach((_, offset) => insertedIndexes.push(start + offset));
-      } catch {
+      } catch (e: unknown) {
+        console.error(e);
         slice.forEach((row, offset) => {
           try {
             this.db.insert(passwords).values(toValues(row)).run();
             insertedIndexes.push(start + offset);
-          } catch {
+          } catch (e: unknown) {
+            console.error(e);
             failedIndexes.push(start + offset);
           }
         });

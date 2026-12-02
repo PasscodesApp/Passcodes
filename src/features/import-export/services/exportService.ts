@@ -18,11 +18,7 @@ import {
   serializeEncryptedBackup,
 } from "../formats/passcodesEncrypted";
 import { serializePasscodesJson } from "../formats/passcodesJson";
-import type {
-  ExportEncryption,
-  ExportOutcome,
-  TransferFormat,
-} from "../types";
+import type { ExportEncryption, ExportOutcome, TransferFormat } from "../types";
 import { isEncryptedFormat } from "../types";
 
 export interface ExportRepositories {
@@ -73,7 +69,8 @@ export async function exportPasswords(
       format === "google-csv"
         ? await repositories.passwords.getAll()
         : await repositories.passwords.getAllForBackup();
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return {
       status: "failed",
       message: "Your passwords couldn't be read. Nothing was exported.",
@@ -115,7 +112,8 @@ export async function exportPasswords(
         };
       }
     }
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return {
       status: "failed",
       message: "The export file couldn't be created. Nothing was exported.",
@@ -132,7 +130,8 @@ export async function exportPasswords(
           fileName: request.fileName,
         }
       : { status: "cancelled" };
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return {
       status: "failed",
       message: "The file couldn't be saved. Nothing was exported.",
