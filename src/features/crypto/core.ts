@@ -94,7 +94,7 @@ export function sealWithNonce(
 ): Uint8Array {
   const ciphertext = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(
     concatBytes(headerBytes, plaintext),
-    null,
+    "",
     null,
     nonce,
     key,
@@ -128,7 +128,13 @@ export function open(
 ): Uint8Array {
   let decrypted: Uint8Array;
   try {
-    decrypted = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(null, ciphertext, null, nonce, key);
+    decrypted = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
+      null,
+      ciphertext,
+      "",
+      nonce,
+      key,
+    );
   } catch {
     throw new DecryptionError();
   }

@@ -22,7 +22,7 @@ export interface Sodium {
   ): Uint8Array;
   crypto_aead_xchacha20poly1305_ietf_encrypt(
     message: Uint8Array,
-    additionalData: Uint8Array | null,
+    additionalData: string,
     secretNonce: Uint8Array | null,
     publicNonce: Uint8Array,
     key: Uint8Array,
@@ -30,7 +30,7 @@ export interface Sodium {
   crypto_aead_xchacha20poly1305_ietf_decrypt(
     secretNonce: Uint8Array | null,
     ciphertext: Uint8Array,
-    additionalData: Uint8Array | null,
+    additionalData: string,
     publicNonce: Uint8Array,
     key: Uint8Array,
   ): Uint8Array;
