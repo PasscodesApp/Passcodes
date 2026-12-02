@@ -30,7 +30,7 @@ Anything outside is rejected before the expensive step runs.
 3. `key` = `crypto_pwhash(32, passwordBytes, salt, opsLimit, memLimitKiB * 1024, ARGON2ID13)`.
 4. `header` = the 26 bytes below.
 5. `nonce` = 24 random bytes.
-6. `ct` = `crypto_aead_xchacha20poly1305_ietf_encrypt(header || plaintext, ad = null, nsec = null, nonce, key)`.
+6. `ct` = `crypto_aead_xchacha20poly1305_ietf_encrypt(header || plaintext, ad = "", nsec = null, nonce, key)`.
    `ct` is the ciphertext with the 16-byte tag appended (libsodium's combined mode).
    Note `header` is encrypted here as part of the message, **not** passed as `ad`.
 7. `payload` = `header || nonce || ct`, then **standard base64** (RFC 4648 section 4,
@@ -43,7 +43,7 @@ Anything outside is rejected before the expensive step runs.
 1. Base64-decode. Read and validate the header (version, KDF id, `opsLimit` /
    `memLimitKiB` within the accepted range).
 2. Derive `key` from the stored salt and settings.
-3. `message = crypto_aead_xchacha20poly1305_ietf_decrypt(null, ct, ad = null, nonce, key)`.
+3. `message = crypto_aead_xchacha20poly1305_ietf_decrypt(null, ct, ad = "", nonce, key)`.
    A failed tag is one generic error (wrong password and tampering with the
    ciphertext are not distinguished).
 4. Check that `message[0:26]` equals the `header` stored in clear at the start
@@ -99,7 +99,7 @@ Kotlin must pass both checks:
 2. **Encrypt:** encrypting the plaintext with the fixed salt and nonce gives exactly this payload.
 
 The Kotlin side must implement the same construction: encrypt `header || plaintext`
-with `ad = null`, and on decrypt check that the first 26 decrypted bytes equal
+with `ad = ""`, and on decrypt check that the first 26 decrypted bytes equal
 the header stored in the payload before trusting the rest as plaintext.
 
 The same vector lives in `vectors.ts`.

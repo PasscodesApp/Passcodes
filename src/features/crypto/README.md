@@ -7,7 +7,7 @@ both from **libsodium**.
 ## Setup
 
 ```bash
-npm install react-native-libsodium
+npm install react-native-libsodium @noble/hashes@^1.8.0
 npm install -D libsodium-wrappers-sumo     # only for the Jest test
 ```
 
@@ -17,8 +17,8 @@ Add the Expo plugin in `app.config.js` and make a dev build (Expo Go will not wo
 plugins: [["react-native-libsodium", {}]]
 ```
 
-All libsodium access is in `sodium.ts`. If the package's import shape differs from what
-that file expects, that is the only file to touch.
+All libsodium access is in `sodium.ts`. SHA-256 is implemented separately with
+`@noble/hashes`, because `react-native-libsodium` does not expose `crypto_hash_sha256`.
 
 ## Use
 
@@ -70,7 +70,7 @@ whether `ok` is true.
 | `derivedKey.ts` | `deriveKey`, `DerivedKey`, `readDescriptor` |
 | `format.ts`, `FORMAT.md` | Byte layout and its spec (the contract for Kotlin) |
 | `core.ts`, `sodium.ts`, `encoding.ts` | Internals, libsodium wrapper, UTF-8 and base64 |
-| `hash.ts` | `sha256Hex` — plain SHA-256 for damage detection (import/export's `.passcodes` files), not for secrets |
+| `hash.ts` | `sha256Hex` — SHA-256 via `@noble/hashes` for damage detection (import/export's `.passcodes` files), not for secrets |
 | `random.ts` | `randomInt`, `randomReady` — secure random integers for the password generator, not used by encrypt/decrypt |
 | `vectors.ts`, `testing.ts`, `__tests__/` | Reference vector and the two sync tests |
 
