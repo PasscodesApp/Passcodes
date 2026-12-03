@@ -35,8 +35,15 @@ function isCancellation(error: unknown): boolean {
  * content anyway.
  */
 function pickerTypes(format: TransferFormat) {
-  return format === "google-csv"
-    ? [types.csv, types.plainText, "application/vnd.ms-excel"]
+  if (format === "google-csv") {
+    return [types.csv, types.plainText, "application/vnd.ms-excel"];
+  }
+
+  // `.passcodes` has no registered MIME type of its own; it is written with
+  // `application/octet-stream` (see `exportService.ts`), so filtering on
+  // that narrows the picker instead of showing every file.
+  return format === "passcodes-encrypted"
+    ? ["application/octet-stream", types.plainText]
     : [types.json, types.plainText, "application/octet-stream"];
 }
 
@@ -95,7 +102,8 @@ export async function pickImportText(
   } finally {
     try {
       localFile.delete();
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       // Best effort: it is in the cache directory anyway.
     }
   }
@@ -144,7 +152,8 @@ export async function saveTextFile({
   } finally {
     try {
       temporary.delete();
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       // Best effort.
     }
   }

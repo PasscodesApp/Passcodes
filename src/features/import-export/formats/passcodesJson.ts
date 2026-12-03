@@ -2,20 +2,22 @@
  * Passcodes JSON backup, format version 1.
  *
  * Pure functions (no React Native / Expo imports) so they run in plain Node.
+ * The same text is what the encrypted `.passcodes` file locks
+ * (see `passcodesEncrypted.ts`). Full spec: `../README.md`.
  *
  * ```json
  * {
  *   "format": "passcodes",
  *   "version": 1,
- *   "exported-at": "2026-10-15T16:00:00.000Z",
+ *   "export-date": 1763350000,
  *   "counts": { "passwords": 1, "categories": 1 },
  *   "data": {
  *     "passwords": [
- *       { "_id": 1, "domain": "...", "url": null, "username": "...",
- *         "password": "...", "notes": null,
+ *       { "_id": 1, "domain": "...", "username": "...", "password": "...",
+ *         "url": null, "notes": null,
+ *         "created-at": 1767268800, "updated-at": 1769947200, "deleted-at": null,
  *         "application-ids": "com.example.app,com.example.beta",
- *         "category-id": 2,
- *         "created-at": 1767268800, "updated-at": 1769947200 }
+ *         "source": "APPLICATION", "category-id": 2 }
  *     ],
  *     "categories": [
  *       { "_id": 2, "name": "...", "created-at": 1767268800, "updated-at": 1769947200 }
@@ -28,35 +30,43 @@
  * - Every table is an array under `data`, every item has an `_id` that is
  *   unique across the WHOLE file (passwords are numbered 1..n, categories
  *   continue at n+1). `_id`s are file-local: they are never database ids.
- * - References use the target's `_id` (`category-id`), `null` = Unsorted.
- * - Record timestamps are Unix epoch seconds represented as JSON numbers.
- *   Missing timestamps remain null; invalid timestamps are reported as warnings.
+ * - Every column of every row is written, `null` when unset, so a restore
+ *   reproduces the app's state. That includes soft-deleted passwords
+ *   (`deleted-at` set).
+ * - References use the target's `_id` (`category-id`), `null` = Uncategorized.
+ * - Timestamps (`export-date`, `created-at`, ...) are Unix epoch seconds as
+ *   JSON numbers.
  * - New tables = new keys under `data` plus a `counts` entry. Additive
  *   changes keep `version`; breaking changes increase it.
  * - The importer is lenient about cosmetic problems (bad timestamp, dangling
- *   category reference: the password is still imported and a warning is
- *   added) and strict about structure (format, version, counts).
+ *   category reference, unknown `source`: the password is still imported and
+ *   a warning is added) and strict about structure and about anything that
+ *   changes meaning (format, version, counts, a bad `deleted-at`).
  */
 
+import { parseApplicationIds } from "@/libs/application_ids";
 import {
   MAX_UNIX_TIMESTAMP_SECONDS,
   MIN_UNIX_TIMESTAMP_SECONDS,
 } from "@/libs/timestamp_unixepoch_utils";
-import { parseApplicationIds } from "@/libs/application_ids";
 import { UNCATEGORIZED_LABEL } from "@/repositories/CategoryRepository";
-import type {
-  CandidateCategory,
-  CandidatePassword,
-  FailureReason,
-  ParseResult,
-  RecordFailure,
+import {
+  PASSWORD_SOURCES,
+  type CandidateCategory,
+  type CandidatePassword,
+  type FailureReason,
+  type ParseResult,
+  type PasswordSource,
+  type RecordFailure,
 } from "../types";
 
 export const PASSCODES_FORMAT = "passcodes";
 
-// the format will be change v1 after stablity of feature...
-// and, also make v0 invalid in code. refer `parsePasscodesJson()`
-export const PASSCODES_JSON_VERSION = 0;
+/**
+ * Version 0 was the pre-stable test format (`exported-at` as text, no
+ * `deleted-at` / `source`). It is rejected on import.
+ */
+export const PASSCODES_JSON_VERSION = 1;
 
 export interface PasswordExportRow {
   id: number;
@@ -68,6 +78,8 @@ export interface PasswordExportRow {
   applicationIds: string | null;
   createdAt: number | null;
   updatedAt: number | null;
+  deletedAt: number | null;
+  source: PasswordSource | null;
   categoryId: number | null;
 }
 
@@ -92,23 +104,25 @@ export function serializePasscodesJson(
   const document = {
     format: PASSCODES_FORMAT,
     version: PASSCODES_JSON_VERSION,
-    "exported-at": exportedAt.toISOString(),
+    "export-date": Math.floor(exportedAt.getTime() / 1000),
     counts: { passwords: passwords.length, categories: categories.length },
     data: {
       passwords: passwords.map((row, index) => ({
         _id: index + 1,
         domain: row.domain,
-        url: row.url,
         username: row.username,
         password: row.password,
+        url: row.url,
         notes: row.notes,
+        "created-at": row.createdAt,
+        "updated-at": row.updatedAt,
+        "deleted-at": row.deletedAt,
         "application-ids": row.applicationIds,
+        source: row.source,
         "category-id":
           row.categoryId === null
             ? null
             : (fileIdByCategoryId.get(row.categoryId) ?? null),
-        "created-at": row.createdAt,
-        "updated-at": row.updatedAt,
       })),
       categories: categories.map((row, index) => ({
         _id: passwords.length + index + 1,
@@ -138,6 +152,15 @@ function isPositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
+function isValidTimestamp(raw: unknown): raw is number {
+  return (
+    typeof raw === "number" &&
+    Number.isSafeInteger(raw) &&
+    raw >= MIN_UNIX_TIMESTAMP_SECONDS &&
+    raw <= MAX_UNIX_TIMESTAMP_SECONDS
+  );
+}
+
 type Read<T> = { ok: true; value: T } | { ok: false; reason: FailureReason };
 
 /** Absent / null -> null, a string -> the string, anything else -> invalid. */
@@ -165,12 +188,7 @@ function readTimestamp(raw: unknown, counter: { bad: number }): number | null {
     return null;
   }
 
-  if (
-    typeof raw !== "number" ||
-    !Number.isSafeInteger(raw) ||
-    raw < MIN_UNIX_TIMESTAMP_SECONDS ||
-    raw > MAX_UNIX_TIMESTAMP_SECONDS
-  ) {
+  if (!isValidTimestamp(raw)) {
     counter.bad += 1;
     return null;
   }
@@ -190,6 +208,9 @@ export function parsePasscodesJson(text: string): ParseResult {
   try {
     root = JSON.parse(content);
   } catch {
+    // Caught without binding the error: JSON.parse's message can quote a
+    // snippet of the bad content, which may hold real password data.
+    console.error("Import: the file isn't valid JSON.");
     return { ok: false, error: "The file isn't valid JSON." };
   }
 
@@ -201,14 +222,19 @@ export function parsePasscodesJson(text: string): ParseResult {
 
   const version = document["version"];
 
-  // TODO: we will make version < 1. zero will be invalid.
-  // once we have stable import-export version.
   if (
     typeof version !== "number" ||
     !Number.isInteger(version) ||
     version < 0
   ) {
     return { ok: false, error: "The backup's version number is invalid." };
+  }
+
+  if (version < PASSCODES_JSON_VERSION) {
+    return {
+      ok: false,
+      error: `This backup was made by an early test version of Passcodes (version ${version}) and can't be imported.`,
+    };
   }
 
   if (version > PASSCODES_JSON_VERSION) {
@@ -255,6 +281,18 @@ export function parsePasscodesJson(text: string): ParseResult {
   const categories: CandidateCategory[] = [];
   const usedIds = new Set<number>();
   const badTimestamps = { bad: 0 };
+  let unknownSources = 0;
+
+  // Informational only: nothing depends on it, so a bad value just warns.
+  const exportDate = document["export-date"];
+
+  if (
+    exportDate !== undefined &&
+    exportDate !== null &&
+    !isValidTimestamp(exportDate)
+  ) {
+    badTimestamps.bad += 1;
+  }
 
   const unknownTables = Object.keys(data).filter(
     (key) => !KNOWN_TABLES.includes(key),
@@ -323,6 +361,7 @@ export function parsePasscodesJson(text: string): ParseResult {
     const notes = readOptionalString(record["notes"]);
     const applicationIds = readOptionalString(record["application-ids"]);
     const categoryRaw = record["category-id"];
+    const deletedRaw = record["deleted-at"];
 
     if (
       !url.ok ||
@@ -330,7 +369,12 @@ export function parsePasscodesJson(text: string): ParseResult {
       !applicationIds.ok ||
       (categoryRaw !== undefined &&
         categoryRaw !== null &&
-        !isPositiveInteger(categoryRaw))
+        !isPositiveInteger(categoryRaw)) ||
+      // A bad `deleted-at` would silently turn a deleted password into an
+      // active one (or the reverse), so it rejects the record.
+      (deletedRaw !== undefined &&
+        deletedRaw !== null &&
+        !isValidTimestamp(deletedRaw))
     ) {
       fail("invalid-field");
       return;
@@ -343,17 +387,32 @@ export function parsePasscodesJson(text: string): ParseResult {
       return;
     }
 
+    const sourceRaw = record["source"];
+    let source: PasswordSource | null = null;
+
+    if (sourceRaw !== undefined && sourceRaw !== null) {
+      const known = PASSWORD_SOURCES.find((value) => value === sourceRaw);
+
+      if (known) {
+        source = known;
+      } else {
+        unknownSources += 1;
+      }
+    }
+
     passwords.push({
       domain,
       url: url.value,
       username,
       password,
       notes: notes.value,
-      // Older backups have no such field; unusable entries are dropped.
+      // Unusable entries are dropped.
       applicationIds: parseApplicationIds(applicationIds.value).value,
       categorySourceId: isPositiveInteger(categoryRaw) ? categoryRaw : null,
       createdAt: readTimestamp(record["created-at"], badTimestamps),
       updatedAt: readTimestamp(record["updated-at"], badTimestamps),
+      deletedAt: isValidTimestamp(deletedRaw) ? deletedRaw : null,
+      source,
     });
   });
 
@@ -412,9 +471,23 @@ export function parsePasscodesJson(text: string): ParseResult {
     );
   }
 
+  if (unknownSources > 0) {
+    warnings.push(
+      `${unknownSources} password(s) had an unknown source and were marked as imported.`,
+    );
+  }
+
   if (badTimestamps.bad > 0) {
     warnings.push(
       `${badTimestamps.bad} timestamp(s) were invalid and need a fallback during import.`,
+    );
+  }
+
+  const restoredDeleted = passwords.filter((p) => p.deletedAt !== null).length;
+
+  if (restoredDeleted > 0) {
+    warnings.push(
+      `${restoredDeleted} password(s) were in Recently deleted when this backup was made and will go back there.`,
     );
   }
 

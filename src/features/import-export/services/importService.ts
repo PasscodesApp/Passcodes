@@ -4,9 +4,9 @@
  *   prepareImport()  pick -> read -> parse -> compare with the database
  *   commitImport()   write the chosen records, categories first
  *
- * No React Native / Expo imports: file access and repositories are passed in,
- * so the workflow can be tested in plain Node. Messages never contain values
- * from the file.
+ * No React Native / Expo imports: file access, repositories and the cipher
+ * are passed in, so the workflow can be tested in plain Node. Messages never
+ * contain values from the file.
  */
 
 import {
@@ -19,13 +19,16 @@ import type {
 } from "@/repositories/PasswordRepository";
 
 import { parseGoogleCsv } from "../formats/googleCsv";
+import { inspectEncryptedBackup } from "../formats/passcodesEncrypted";
 import { parsePasscodesJson } from "../formats/passcodesJson";
 import {
   FAILURE_REASON_TEXT,
+  isEncryptedFormat,
   type CandidateCategory,
   type FailureReason,
   type FailureSummaryLine,
   type ImportDecisions,
+  type ImportEncryption,
   type ImportOutcome,
   type ImportSession,
   type ParseResult,
@@ -40,17 +43,79 @@ import {
 } from "../utils/duplicates";
 
 export interface ImportRepositories {
-  passwords: Pick<PasswordRepository, "getAll" | "importMany" | "deleteMany">;
+  passwords: Pick<
+    PasswordRepository,
+    "getAllForBackup" | "importMany" | "deleteMany"
+  >;
   categories: Pick<CategoryRepository, "getAll" | "create">;
 }
 
 /** Resolves to the file text, or `null` if the user cancelled the picker. */
 export type PickText = (format: TransferFormat) => Promise<string | null>;
 
-function parseFile(format: TransferFormat, text: string): ParseResult {
-  return format === "google-csv"
-    ? parseGoogleCsv(text)
-    : parsePasscodesJson(text);
+type Unlocked =
+  | { status: "ok"; json: string }
+  | Extract<PrepareOutcome, { status: "cancelled" | "failed" }>;
+
+/**
+ * Opens an encrypted backup: file checks first, then the password (asked
+ * again after a wrong one, until the user gives up). Never throws.
+ */
+async function unlockEncryptedFile(
+  text: string,
+  encryption: ImportEncryption,
+): Promise<Unlocked> {
+  const { cipher, requestPassword } = encryption;
+
+  const inspected = await inspectEncryptedBackup(text, (bytes) =>
+    cipher.sha256Hex(bytes),
+  );
+
+  if (!inspected.ok) {
+    return { status: "failed", message: inspected.error };
+  }
+
+  const { encryptionChecksum, body } = inspected.file;
+  let retry = false;
+
+  for (;;) {
+    let password: string | null;
+
+    try {
+      password = await requestPassword(retry);
+    } catch (e: unknown) {
+      console.error(e);
+      return { status: "cancelled" };
+    }
+
+    if (password === null) {
+      return { status: "cancelled" };
+    }
+
+    try {
+      const result = await cipher.unlock(password, encryptionChecksum, body);
+
+      if (result.ok) {
+        return { status: "ok", json: result.json };
+      }
+
+      if (result.reason === "data-tampered") {
+        return {
+          status: "failed",
+          message:
+            "The backup's data failed its safety check. The file may have been modified, so nothing was imported.",
+        };
+      }
+
+      retry = true;
+    } catch (e: unknown) {
+      console.error(e);
+      return {
+        status: "failed",
+        message: "The backup couldn't be opened. Nothing was imported.",
+      };
+    }
+  }
 }
 
 function describeNothingValid(failed: number): string {
@@ -62,12 +127,14 @@ export async function prepareImport(
   format: TransferFormat,
   repositories: Pick<ImportRepositories, "passwords">,
   pickText: PickText,
+  encryption?: ImportEncryption,
 ): Promise<PrepareOutcome> {
   let text: string | null;
 
   try {
     text = await pickText(format);
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return {
       status: "failed",
       message: "The selected file couldn't be read. Nothing was imported.",
@@ -78,7 +145,28 @@ export async function prepareImport(
     return { status: "cancelled" };
   }
 
-  const parsed = parseFile(format, text);
+  let parsed: ParseResult;
+
+  if (isEncryptedFormat(format)) {
+    if (!encryption) {
+      return {
+        status: "failed",
+        message:
+          "Encrypted backups can't be opened here. Nothing was imported.",
+      };
+    }
+
+    const unlocked = await unlockEncryptedFile(text, encryption);
+
+    if (unlocked.status !== "ok") {
+      return unlocked;
+    }
+
+    parsed = parsePasscodesJson(unlocked.json);
+  } else {
+    parsed =
+      format === "google-csv" ? parseGoogleCsv(text) : parsePasscodesJson(text);
+  }
 
   if (!parsed.ok) {
     return { status: "failed", message: parsed.error };
@@ -97,7 +185,9 @@ export async function prepareImport(
   let existing: ImportSession["existing"];
 
   try {
-    const rows = await repositories.passwords.getAll();
+    // Soft-deleted rows too: the analysis needs them to avoid piling up
+    // copies of deleted passwords when the same backup is imported twice.
+    const rows = await repositories.passwords.getAllForBackup();
 
     existing = rows.map((row) => ({
       id: row.id,
@@ -105,8 +195,10 @@ export async function prepareImport(
       username: row.username,
       password: row.password,
       updatedAt: row.updatedAt,
+      deletedAt: row.deletedAt,
     }));
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return {
       status: "failed",
       message: "Your saved passwords couldn't be read. Nothing was imported.",
@@ -152,7 +244,8 @@ async function resolveCategories(
     for (const category of await repository.getAll()) {
       idByName.set(normalizeCategoryName(category.name), category.id);
     }
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return { idBySource, created: 0, failed: candidates.length };
   }
 
@@ -173,7 +266,8 @@ async function resolveCategories(
       idByName.set(key, category.id);
       idBySource.set(candidate.sourceId, category.id);
       created += 1;
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       // Invalid or reserved name: its passwords are imported as uncategorized.
       failed += 1;
     }
@@ -236,6 +330,8 @@ export async function commitImport(
         : (categories.idBySource.get(candidate.categorySourceId) ?? null),
     createdAt: candidate.createdAt,
     updatedAt: candidate.updatedAt,
+    deletedAt: candidate.deletedAt,
+    source: candidate.source,
   }));
 
   let insertedRowIndexes: number[] = [];
@@ -246,7 +342,8 @@ export async function commitImport(
       const result = await repositories.passwords.importMany(rows);
       insertedRowIndexes = result.insertedIndexes;
       failedRowIndexes = result.failedIndexes;
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       failedRowIndexes = rows.map((_, index) => index);
     }
   }
@@ -276,7 +373,8 @@ export async function commitImport(
     try {
       await repositories.passwords.deleteMany(idsToRemove);
       removed = idsToRemove.length;
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       warnings.push("Some existing passwords couldn't be removed.");
     }
   }

@@ -253,7 +253,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     }),
 
     "@react-native-vector-icons/fontawesome6",
-    "react-native-quick-crypto",
+    ["react-native-libsodium", {}],
   ],
 
   experiments: {

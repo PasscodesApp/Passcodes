@@ -31,8 +31,7 @@ Effort: **S** (under a day), **M** (a few days), **L** (a week or more).
 | I-06 | **Domain normalization differs**: JS import compares trim + lower-case; the app stores the domain exactly as typed; the Kotlin autofill save also strips scheme, `www.`, path, port and trailing dot. The same site can become two entries. | `utils/duplicates.ts`, `PasswordWriter.kt`, `DomainHelper.kt` |
 | I-07 | Nothing enforces uniqueness of (domain, username). Kotlin picks "newest updated wins" when duplicates exist; JS import deliberately allows several versions. | `db/schema.ts`, `PasswordWriter.findExisting` |
 | I-08 | The Passcodes JSON carries **category timestamps**, but import creates categories with `repository.create(name)` and **ignores** them. Password timestamps are kept. | `importService.resolveCategories`, `formats/passcodesJson.ts` |
-| I-09 | Import duplicate analysis only looks at **active** passwords. Importing something that sits in Recently deleted creates a second copy. | `importService.prepareImport` (`getAll`) |
-| I-10 | `PASSCODES_JSON_VERSION` is `0` while the file comment says "format version 1". The planned encrypted `.passcodes` format and a v1 spec exist outside the repo only. | `formats/passcodesJson.ts` |
+| I-09 | Import duplicate analysis compares active rows with active rows only; deleted rows are handled separately (fixed for deleted candidates, see BR-JSON-09). | `utils/duplicates.ts` |
 | I-11 | The reserved category name check compares against `UNCATEGORIZED_LABEL` **and** the literal `"uncategorized"`; changing the label would leave the old name reserved. | `CategoryRepository.validateName` |
 
 ### 1.3 Security posture that is uneven
@@ -73,7 +72,7 @@ Effort: **S** (under a day), **M** (a few days), **L** (a week or more).
 | BR-SEC-04 | Identity check on export, removal, raw DB export | Extend to revealing and copying saved passwords (optionally) | P1 / M |
 | BR-IMP-02 | Duplicates only vs. active rows | Also compare against Recently deleted, or offer "restore instead" | P1 / M |
 | BR-IMP-06 | Category timestamps dropped on import | Preserve them, or document as intended | P2 / S |
-| BR-JSON-07 | Version constant `0` | Freeze the format, set to 1, reject 0 (see TODO in code); add the encrypted `.passcodes` container | P1 / M |
+| BR-ENC-02 | Backup password only has a length rule | Add a strength hint; consider a key-file or recovery option | P2 / M |
 | BR-DB-05/06 | Legacy recovery can duplicate | Add a completion marker and de-duplicate by (domain, username, password), or retire them after a few releases | P2 / S |
 | BR-SEC-06 | Screenshot blocking only on reveal | Fix wording; consider blocking the whole app (recents thumbnail and screenshots) as the stronger default | P1 / S |
 | Domain rule (new) | Three different normalizations | Define one `normalizeDomain` and mirror it in Kotlin; apply at save time | P1 / M |
@@ -84,7 +83,7 @@ Effort: **S** (under a day), **M** (a few days), **L** (a week or more).
 
 ### 3.1 P0: before a stable release
 
-1. **Encryption at rest (L).** One master password unlocks the vault. Use a well-known, audited library and a modern password-based key derivation (Argon2id) with an authenticated cipher (XChaCha20-Poly1305 or AES-256-GCM), random salt and nonce per record or container, versioned header. Keep it a generic encrypt/decrypt module first (TypeScript, then a Kotlin twin) and prove both produce interoperable output with a couple of shared test vectors. Decide key handling early: derive once, keep the key in memory only while unlocked, optionally wrap with Android Keystore for biometric unlock. Plan the **migration of existing plaintext rows** and what happens if the user forgets the master password (there is no recovery; say so clearly).
+1. **Encryption at rest (L).** One master password unlocks the vault. Use a well-known, audited library and a modern password-based key derivation (Argon2id) with an authenticated cipher (XChaCha20-Poly1305 or AES-256-GCM), random salt and nonce per record or container, versioned header. **Done so far:** the generic TypeScript encrypt/decrypt module (`features/crypto`, Argon2id + XChaCha20-Poly1305 via `react-native-libsodium`) exists with its own test vectors (`features/crypto/vectors.ts`, `__tests__/`), and it already backs the encrypted `.passcodes` backup format (see BR-ENC-01..04). **Still open:** a Kotlin twin (needed once the native/autofill side has to read the vault), and proving the two produce interoperable output. Decide key handling early: derive once, keep the key in memory only while unlocked, optionally wrap with Android Keystore for biometric unlock. Plan the **migration of existing plaintext rows** and what happens if the user forgets the master password (there is no recovery; say so clearly).
 2. **Autofill must work with encryption (M).** The Kotlin side reads the same database; it needs the key or an unlock handoff. Do this in the same milestone, not after, or autofill will break or force a weaker design. Encrypt the personal-details DataStore through the existing `encode/decode` hook.
 3. **Fix the misleading text and validation (S):** I-01, I-02, I-05, I-12.
 4. **Enable Android backup only after encryption (S)** and exclude the autofill DataStore file as the module README suggests.
@@ -93,7 +92,6 @@ Effort: **S** (under a day), **M** (a few days), **L** (a week or more).
 
 ### 3.2 P1: next
 
-- **Encrypted backup/export** (`.passcodes`): password-protected container with a versioned header, same crypto module; keep plaintext JSON/CSV as an explicit, warned option.
 - **Retention for Recently deleted**, configurable auto-lock, optional "lock on leaving the app".
 - **Copy actions** for saved username/password with a **clipboard auto-clear** timeout and an identity check option.
 - **One domain normalizer** shared by JS and Kotlin; decide whether (domain, username) should be unique.
@@ -113,7 +111,7 @@ Effort: **S** (under a day), **M** (a few days), **L** (a week or more).
 
 ### 3.4 Process and quality (continuous)
 
-- **Tests:** the project convention is *no automated tests*. The pure modules (`formats/*`, `utils/duplicates`, `authentication`, `lockController`, `application_ids`) are cheap to test and cover the highest-risk logic (data loss, security). Recommend the maintainer reconsider this for those files only; a small set of crypto test vectors is strongly advisable. This is a decision for the maintainer, so nothing was added.
+- **Tests:** the project convention is *no automated tests*. `features/crypto` is now the one exception: it has known-answer/self-tests (`__tests__/`, `vectors.ts`) because crypto bugs are both easy to get subtly wrong and costly to miss. The other pure modules (`formats/*`, `utils/duplicates`, `authentication`, `lockController`, `application_ids`) are just as cheap to test and cover the next-highest-risk logic (data loss, security); recommend the maintainer reconsider the no-tests convention for those too.
 - **Release checklist:** bump `src/config.ts` versions, update `PRIVACY.md` and `Business rules.md`, run lint and `tsc`, test on a real device with autofill on and off.
 - **Security reporting:** keep `SECURITY.md` current; consider a published threat model (what Passcodes does and does not protect against).
 - **Docs for contributors:** keep `AGENT.md`, `Business rules.md`, `NEXT.md` and `PRIVACY.md` in the same PR as the behavior they describe.
@@ -123,9 +121,9 @@ Effort: **S** (under a day), **M** (a few days), **L** (a week or more).
 ## 4. Suggested order of work (a simple roadmap)
 
 1. **Quick wins (about a week, all S):** I-01, I-02, I-04, I-05, I-12, I-19, CI workflow, README/version cleanup, `typecheck` script.
-2. **Crypto module** (TypeScript, then Kotlin) with shared test vectors; no app integration yet.
+2. ~~**Crypto module** (TypeScript, then Kotlin) with shared test vectors; no app integration yet.~~ **Done (TypeScript side):** `features/crypto`, with test vectors. Still open: the Kotlin twin, for once the native/autofill side needs it.
 3. **Vault integration:** master password setup/unlock, encrypt/decrypt in `PasswordRepository`, migrate existing rows, adapt autofill, then turn on backup.
-4. **Encrypted export/import** (`.passcodes`) using the same module; freeze Passcodes JSON v1.
+4. ~~**Encrypted export/import** (`.passcodes`) using the same module; freeze Passcodes JSON v1.~~ **Done:** see BR-ENC-01..04.
 5. **Behavior polish:** retention, configurable lock, copy with auto-clear, domain normalization, import improvements.
 6. **Stable release:** finalised privacy policy, release notes, real-device test pass.
 7. After release: P2 items based on user feedback.

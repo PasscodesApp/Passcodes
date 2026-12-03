@@ -39,7 +39,8 @@ export function createFlag(
       }
 
       return defaultValue;
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       return defaultValue;
     }
   }
@@ -47,7 +48,8 @@ export function createFlag(
   function set(value: boolean): boolean {
     try {
       storage.setItemSync(key, value ? "true" : "false");
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       // Not saved: the read below reports the value that is still in effect.
     }
 

@@ -48,9 +48,8 @@ export default function SavePasswordScreen() {
     }
 
     const parsedApplicationIds = parseApplicationIds(applicationIds);
-    const applicationIdsProblem = describeInvalidApplicationIds(
-      parsedApplicationIds,
-    );
+    const applicationIdsProblem =
+      describeInvalidApplicationIds(parsedApplicationIds);
 
     if (applicationIdsProblem) {
       showToast(applicationIdsProblem, "error");
@@ -152,7 +151,7 @@ export default function SavePasswordScreen() {
           }}
         >
           <Button
-            mode="contained"
+            mode="elevated"
             icon={({ size, color }) => (
               <FontAwesome6
                 name="store"

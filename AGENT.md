@@ -55,7 +55,7 @@ file disagree, **the code wins**: fix this file in the same PR.
 | UI | `react-native-paper` `6.0.0-alpha.2` (Material), FontAwesome 6 icons (`@react-native-vector-icons/fontawesome6/static`), `@shopify/flash-list` 2.x for long lists, `react-native-reanimated` 4.x |
 | Data | `drizzle-orm` `^0.45` + `expo-sqlite` (live queries via `useLiveQuery`), `drizzle-kit` for migrations |
 | Key-value settings | `expo-sqlite/kv-store` (sync reads, async writes) |
-| Security | `expo-local-authentication` (biometrics / device credential), `expo-screen-capture`, `react-native-quick-crypto` (secure random) |
+| Security | `expo-local-authentication` (biometrics / device credential), `expo-screen-capture`, `react-native-libsodium` (encryption, secure random) |
 | Files | `@react-native-documents/picker` (open / save-as), `expo-file-system`, `papaparse` (CSV) |
 | Shared logic | `@passcodes/passalgo` (git dependency, tag `v1.0.0`): password generator, strength score, `formatTimestamp` |
 | Native | Two local Expo modules in `modules/` (Kotlin), one Expo config plugin in `plugins/` |
@@ -218,7 +218,7 @@ Flat categories; "Uncategorized" is a virtual group (`category_id IS NULL`). Two
 `src/features/recently-deleted/`. Restore / delete forever, one or all.
 
 ### 7.4 Import / export
-`src/features/import-export/`. See `Business rules.md` section on import/export.
+`src/features/import-export/`. See `BUSINESS_RULES.md` and the format spec in `src/features/import-export/README.md` (Google CSV, Passcodes JSON v1, encrypted `.passcodes`). The encrypted format uses `src/features/crypto` and needs `react-native-libsodium`.
 
 ```
 types.ts                  shared types, TRANSFER_FORMAT_OPTIONS, FAILURE_REASON_TEXT
@@ -240,7 +240,7 @@ Pattern to preserve: format, analysis and service modules import **no React Nati
 - `plugins/withProtectUserData` sets `allowBackup=false` and `hasFragileUserData=true` (TODO in `app.config.ts`: allow backup once encryption exists).
 
 ### 7.6 Password generator
-`src/features/password-generator/`. Options + strength come from `@passcodes/passalgo`; randomness is injected (`quickCryptoRandom` from `react-native-quick-crypto`). Length 4-64, default 16, default charset upper+lower.
+`src/features/password-generator/`. Options + strength come from `@passcodes/passalgo`; randomness is injected (`secureRandom`, backed by `features/crypto`'s `randomInt`/libsodium). `useSecureRandomReady()` gates generation until libsodium has loaded (usually immediate). Length 4-64, default 16, default charset upper+lower.
 
 ### 7.7 Website icons
 `src/features/favicons/`. Provider list + URL builder + host validation (`providers.ts`), persistent file cache with refresh rules (`cache.ts`), setting store, hook, provider dialog.
@@ -329,7 +329,7 @@ Native rules for agents:
 Add a small store like `libs/home_layout.ts` (sync read, async write, `useSyncExternalStore`), use a `feat_<name>` key, define the default in one place, and add the row to `settings.tsx` and to the table in 6.5.
 
 **Add a new import/export format**
-Add a pure `formats/<name>.ts` (parse -> `ParseResult`, serialize), register it in `TransferFormat` and `TRANSFER_FORMAT_OPTIONS`, wire it in `importService.parseFile` and `exportService`, and keep the duplicate analysis untouched (it is format independent).
+Add a pure `formats/<name>.ts` (parse -> `ParseResult`, serialize), register it in `TransferFormat` and `TRANSFER_FORMAT_OPTIONS`, wire it in `importService.parseFile` and `exportService`, and keep the duplicate analysis untouched (it is format independent). Encrypted formats also take an injected cipher (`BackupCipher`) so services stay free of native imports; document the format in `features/import-export/README.md`.
 
 **Add a screen**
 Create the route file under the right group in `src/app`, put reusable content in `features/<x>/ScreenContent.tsx`, wrap in `<Screen>`, register header options in the group's `_layout.tsx`, and use repositories through the context hooks.
@@ -341,8 +341,7 @@ Call `confirmIdentity("<reason>")` and treat anything other than `isAuthenticate
 
 Do not "fix" these silently; raise them or fix them deliberately in a dedicated PR.
 
-1. **No encryption yet** for the DB, exported files, autofill personal details. `allowBackup` is forced off until it exists.
-2. **Passcodes JSON version is `0`** (`PASSCODES_JSON_VERSION`), while the file header comment says "format version 1". Intended to become 1 (and version 0 invalid) once the format is stable.
+1. **No encryption yet** for the DB or autofill personal details. `allowBackup` is forced off until it exists. Exported/backup files can be encrypted: see the `.passcodes` format (`features/crypto`, `features/import-export`).
 3. **Delete category with "Delete passwords too"**: the confirmation says "permanently ... can't be undone", but `CategoryRepository.delete(id, "delete")` only **soft-deletes** the passwords (they appear in Recently deleted, category cleared). Text and behavior disagree.
 4. **Legacy recovery screens can duplicate rows.** "Clear Previous Result (Unsafe)" on the GetBack screen resets the Room-migration marker and re-running inserts the old rows again; the Data Recovery screen (`test2.db`) has no marker at all and copies its rows every time it opens. Neither de-duplicates.
 5. `categories` has a TODO for soft delete (`deleted_at`); category delete is permanent today.

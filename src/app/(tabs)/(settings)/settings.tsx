@@ -304,6 +304,32 @@ export default function SettingsScreen() {
         <Card>
           <List.Section style={{ margin: 15 }}>
             <List.Item
+              title="Encrypt text"
+              description="Protect a note or secret with a password"
+              left={(props) => (
+                <FontAwesome6
+                  {...props}
+                  name="lock"
+                  iconStyle="solid"
+                  size={20}
+                />
+              )}
+              right={(props) => (
+                <FontAwesome6
+                  {...props}
+                  name="chevron-right"
+                  iconStyle="solid"
+                  size={20}
+                />
+              )}
+              onPress={() => router.navigate("/encrypt-text")}
+            />
+          </List.Section>
+        </Card>
+
+        <Card>
+          <List.Section style={{ margin: 15 }}>
+            <List.Item
               title="Autofill"
               description={
                 isAutofillEnabled

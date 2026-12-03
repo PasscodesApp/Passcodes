@@ -8,6 +8,14 @@
  *   reviews every conflict; by default both versions are kept.
  * - anything else -> imported without asking.
  *
+ * Soft-deleted records (a backup keeps "Recently deleted") are handled apart:
+ * an incoming deleted record is skipped only if the same domain + username +
+ * password already exists, active or deleted (so importing a backup twice
+ * does not pile up copies). Otherwise it is imported straight back into
+ * Recently deleted and never raises a conflict. An incoming ACTIVE record
+ * only compares with active passwords, so it can bring back a password that
+ * is currently in Recently deleted.
+ *
  * Domains compare after trimming and lowercasing (hostnames are not case
  * sensitive). Usernames and passwords compare exactly: discarding a record is
  * the destructive direction, so when in doubt the record is kept.
@@ -39,11 +47,20 @@ export function analyzeImport(
   candidates: readonly CandidatePassword[],
   existing: readonly ExistingPassword[],
 ): ImportPlan {
-  const exactSeen = new Set<string>();
+  // What an incoming record can collide with depends on what it will become.
+  const activeSeen = new Set<string>();
+  const anySeen = new Set<string>();
   const existingByIdentity = new Map<string, number[]>();
 
   for (const row of existing) {
-    exactSeen.add(exactKey(row.domain, row.username, row.password));
+    const exact = exactKey(row.domain, row.username, row.password);
+    anySeen.add(exact);
+
+    if (row.deletedAt !== null) {
+      continue;
+    }
+
+    activeSeen.add(exact);
 
     const key = identityKey(row.domain, row.username);
     const ids = existingByIdentity.get(key);
@@ -56,6 +73,7 @@ export function analyzeImport(
   }
 
   let duplicates = 0;
+  const fresh: number[] = [];
   const incomingByIdentity = new Map<string, number[]>();
 
   candidates.forEach((candidate, index) => {
@@ -65,12 +83,23 @@ export function analyzeImport(
       candidate.password,
     );
 
-    if (exactSeen.has(exact)) {
+    if (candidate.deletedAt !== null) {
+      if (anySeen.has(exact)) {
+        duplicates += 1;
+      } else {
+        anySeen.add(exact);
+        fresh.push(index);
+      }
+      return;
+    }
+
+    if (activeSeen.has(exact)) {
       duplicates += 1;
       return;
     }
 
-    exactSeen.add(exact);
+    activeSeen.add(exact);
+    anySeen.add(exact);
 
     const key = identityKey(candidate.domain, candidate.username);
     const indexes = incomingByIdentity.get(key);
@@ -82,7 +111,6 @@ export function analyzeImport(
     }
   });
 
-  const fresh: number[] = [];
   const conflicts: ConflictGroup[] = [];
 
   for (const [key, incomingIndexes] of incomingByIdentity) {

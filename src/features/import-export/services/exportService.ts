@@ -1,18 +1,28 @@
 /**
- * Export workflow. No React Native / Expo imports: the repositories and the
- * Save As function are passed in so it can be tested in plain Node.
- * Messages never contain password values.
+ * Export workflow. No React Native / Expo imports: the repositories, the
+ * Save As function and the cipher are passed in so it can be tested in plain
+ * Node. Messages never contain password values.
+ *
+ * Google CSV holds the active passwords only. The two Passcodes formats hold
+ * EVERYTHING (including Recently deleted and all categories), so a restore
+ * reproduces the app's state.
  */
 
 import type { CategoryRepository } from "@/repositories/CategoryRepository";
 import type { PasswordRepository } from "@/repositories/PasswordRepository";
 
 import { serializeGoogleCsv } from "../formats/googleCsv";
+import {
+  ENCRYPTED_FILE_EXTENSION,
+  MIN_BACKUP_PASSWORD_LENGTH,
+  serializeEncryptedBackup,
+} from "../formats/passcodesEncrypted";
 import { serializePasscodesJson } from "../formats/passcodesJson";
-import type { ExportOutcome, TransferFormat } from "../types";
+import type { ExportEncryption, ExportOutcome, TransferFormat } from "../types";
+import { isEncryptedFormat } from "../types";
 
 export interface ExportRepositories {
-  passwords: Pick<PasswordRepository, "getAll">;
+  passwords: Pick<PasswordRepository, "getAll" | "getAllForBackup">;
   categories: Pick<CategoryRepository, "getAll">;
 }
 
@@ -29,20 +39,38 @@ function dateStamp(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Never throws. */
+/** Never throws. `encryption` is required for the encrypted format. */
 export async function exportPasswords(
   format: TransferFormat,
   repositories: ExportRepositories,
   save: SaveFile,
   now: Date = new Date(),
+  encryption?: ExportEncryption,
 ): Promise<ExportOutcome> {
+  if (isEncryptedFormat(format)) {
+    if (
+      !encryption ||
+      encryption.password.length < MIN_BACKUP_PASSWORD_LENGTH
+    ) {
+      return {
+        status: "failed",
+        message: `The backup password must be at least ${MIN_BACKUP_PASSWORD_LENGTH} characters. Nothing was exported.`,
+      };
+    }
+  }
+
   let passwordRows: Awaited<
-    ReturnType<ExportRepositories["passwords"]["getAll"]>
+    ReturnType<ExportRepositories["passwords"]["getAllForBackup"]>
   >;
 
   try {
-    passwordRows = await repositories.passwords.getAll();
-  } catch {
+    // The CSV only holds active passwords; the Passcodes formats hold all.
+    passwordRows =
+      format === "google-csv"
+        ? await repositories.passwords.getAll()
+        : await repositories.passwords.getAllForBackup();
+  } catch (e: unknown) {
+    console.error(e);
     return {
       status: "failed",
       message: "Your passwords couldn't be read. Nothing was exported.",
@@ -64,14 +92,30 @@ export async function exportPasswords(
       };
     } else {
       const categoryRows = await repositories.categories.getAll();
+      const json = serializePasscodesJson(passwordRows, categoryRows, now);
 
-      request = {
-        fileName: `passcodes-backup-${dateStamp(now)}.json`,
-        mimeType: "application/json",
-        content: serializePasscodesJson(passwordRows, categoryRows, now),
-      };
+      if (isEncryptedFormat(format) && encryption) {
+        const sealed = await encryption.cipher.seal(encryption.password, json);
+
+        request = {
+          fileName: `passcodes-backup-${dateStamp(now)}.${ENCRYPTED_FILE_EXTENSION}`,
+          mimeType: "application/octet-stream",
+          content: await serializeEncryptedBackup(
+            sealed,
+            (bytes) => encryption.cipher.sha256Hex(bytes),
+            now,
+          ),
+        };
+      } else {
+        request = {
+          fileName: `passcodes-backup-${dateStamp(now)}.json`,
+          mimeType: "application/json",
+          content: json,
+        };
+      }
     }
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return {
       status: "failed",
       message: "The export file couldn't be created. Nothing was exported.",
@@ -88,7 +132,8 @@ export async function exportPasswords(
           fileName: request.fileName,
         }
       : { status: "cancelled" };
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return {
       status: "failed",
       message: "The file couldn't be saved. Nothing was exported.",

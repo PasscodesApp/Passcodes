@@ -1,13 +1,15 @@
 import Config from "@/config";
 import { RepositoryProvider } from "@/contexts/RepositoryContext";
-import { ToastProvider } from "@/features/toast";
 import { LockScreen, useAppLock } from "@/features/biometrics";
+import { ToastProvider } from "@/features/toast";
 import { NavigationBar } from "expo-navigation-bar";
 import { DarkTheme, DefaultTheme, Slot, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { useColorScheme } from "react-native";
 import { PaperProvider } from "react-native-paper";
+
+import { runCryptoSelfTest } from "@/features/crypto";
 
 export default function RootLayout() {
   let systemScheme = useColorScheme();
@@ -20,6 +22,17 @@ export default function RootLayout() {
     NavigationBar.setStyle("auto");
     NavigationBar.setHidden(false);
   }, [systemScheme]);
+
+  // Dev-only health check (see selfTest.ts): confirms the libsodium binding
+  // actually works on this build/device. Runs once on mount, not on every
+  // render, and never in production.
+  useEffect(() => {
+    if (!__DEV__) return;
+
+    runCryptoSelfTest()
+      .then((result) => console.log("Crypto self-test:", result))
+      .catch((error) => console.error("Crypto self-test:", error));
+  }, []);
 
   return (
     <ThemeProvider value={isDarkScheme ? DarkTheme : DefaultTheme}>

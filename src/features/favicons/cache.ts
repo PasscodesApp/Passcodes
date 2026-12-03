@@ -38,7 +38,8 @@ function readMeta(host: string): Meta | null {
   try {
     const raw = AsyncStorage.getItemSync(metaKey(host));
     return raw ? (JSON.parse(raw) as Meta) : null;
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     return null;
   }
 }
@@ -128,7 +129,8 @@ export function fetchFavicon(
       writeMeta(host, { at: Date.now(), ok: true, provider });
 
       return target.uri;
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       // Keep an older icon if we have one: a failed refresh must not lose it.
       const kept = iconFile(host);
 
@@ -164,7 +166,8 @@ export async function discardFavicon(
     if (file.exists) {
       await file.delete();
     }
-  } catch {
+  } catch (e: unknown) {
+    console.error(e);
     // Best effort.
   }
 

@@ -58,12 +58,10 @@ async function copyConsistently(
 ): Promise<void> {
   const pairs: [File, File][] = [
     [new File(sourceDir, databaseName), new File(workDir, exportName)],
-    ...SIDE_FILE_SUFFIXES.map(
-      (suffix): [File, File] => [
-        new File(sourceDir, `${databaseName}${suffix}`),
-        new File(workDir, `${exportName}${suffix}`),
-      ],
-    ),
+    ...SIDE_FILE_SUFFIXES.map((suffix): [File, File] => [
+      new File(sourceDir, `${databaseName}${suffix}`),
+      new File(workDir, `${exportName}${suffix}`),
+    ]),
   ];
 
   const [mainPair] = pairs;
@@ -170,7 +168,8 @@ export async function exportDatabase(
   } finally {
     try {
       await workDir.delete();
-    } catch {
+    } catch (e: unknown) {
+      console.error(e);
       // Best effort: it lives in the cache folder anyway.
     }
   }

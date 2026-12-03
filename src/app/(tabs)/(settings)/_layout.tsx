@@ -29,6 +29,11 @@ export default function SettingsLayout() {
         name="export-passwords"
         options={{ title: "Export passwords", headerShown: true }}
       />
+
+      <Stack.Screen
+        name="encrypt-text"
+        options={{ title: "Encrypt text", headerShown: true }}
+      />
     </Stack>
   );
 }

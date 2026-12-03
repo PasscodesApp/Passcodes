@@ -3,10 +3,10 @@ import { passwords } from "@/db/schema";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { CURRENT_TIMESTAMP_SQL } from "@/libs/timestamp_unixepoch_utils";
+import { pickEditablePasswordFields } from "./passwordChanges";
 
 /** Evaluated by SQLite (`sql.raw`), not bound as a text value. */
 const NOW = sql.raw(CURRENT_TIMESTAMP_SQL);
-import { pickEditablePasswordFields } from "./passwordChanges";
 
 /** SQLite limits the number of bound variables, so big batches are chunked. */
 const BATCH_SIZE = 500;
@@ -47,6 +47,10 @@ export interface ImportPasswordRow {
   categoryId: number | null;
   createdAt: number | null;
   updatedAt: number | null;
+  /** Set = the row is imported straight into "Recently deleted". */
+  deletedAt: number | null;
+  /** `null` = `IMPORTED`. */
+  source: "IMPORTED" | "APPLICATION" | "AUTOFILL" | null;
 }
 
 export interface ImportManyResult {
@@ -133,6 +137,14 @@ export class PasswordRepository {
     return this.observeAll();
   }
 
+  /**
+   * EVERY password, soft-deleted ones included, oldest id first. Used by the
+   * Passcodes backup so a restore reproduces the exact state of the app.
+   */
+  async getAllForBackup() {
+    return this.db.select().from(passwords).orderBy(passwords.id);
+  }
+
   /** Total number of active passwords. */
   async count() {
     const [row] = await this.db
@@ -166,8 +178,8 @@ export class PasswordRepository {
   }
 
   /**
-   * Imports passwords in chunks, preserving their timestamps.
-   * Newly imported rows use the default NULL deletedAt.
+   * Imports passwords in chunks, preserving their timestamps, `deleted_at`
+   * and `source` (a row without a source becomes `IMPORTED`).
    */
   async importMany(
     rows: readonly ImportPasswordRow[],
@@ -175,7 +187,9 @@ export class PasswordRepository {
     const insertedIndexes: number[] = [];
     const failedIndexes: number[] = [];
 
-    const toValues = (row: ImportPasswordRow) => ({
+    const toValues = (
+      row: ImportPasswordRow,
+    ): typeof passwords.$inferInsert => ({
       domain: row.domain,
       username: row.username,
       password: row.password,
@@ -185,6 +199,8 @@ export class PasswordRepository {
       categoryId: row.categoryId,
       createdAt: row.createdAt ?? undefined,
       updatedAt: row.updatedAt ?? undefined,
+      deletedAt: row.deletedAt ?? undefined,
+      source: row.source ?? "IMPORTED",
     });
 
     for (let start = 0; start < rows.length; start += IMPORT_CHUNK_SIZE) {
@@ -193,22 +209,19 @@ export class PasswordRepository {
       try {
         this.db.transaction((tx) => {
           for (const row of slice) {
-            tx.insert(passwords)
-              .values({ source: "IMPORTED", ...toValues(row) })
-              .run();
+            tx.insert(passwords).values(toValues(row)).run();
           }
         });
 
         slice.forEach((_, offset) => insertedIndexes.push(start + offset));
-      } catch {
+      } catch (e: unknown) {
+        console.error(e);
         slice.forEach((row, offset) => {
           try {
-            this.db
-              .insert(passwords)
-              .values({ source: "IMPORTED", ...toValues(row) })
-              .run();
+            this.db.insert(passwords).values(toValues(row)).run();
             insertedIndexes.push(start + offset);
-          } catch {
+          } catch (e: unknown) {
+            console.error(e);
             failedIndexes.push(start + offset);
           }
         });
