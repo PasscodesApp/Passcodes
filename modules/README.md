@@ -1,6 +1,6 @@
 # Passcodes native modules
 
-Two sibling Expo modules. Put both folders side by side wherever your
+Three sibling Expo modules. Put all folders side by side wherever your
 other local Expo modules live (e.g. `modules/`).
 
 ```
@@ -21,11 +21,20 @@ passcodes-autofill-service/          Android Autofill; depends on the database m
   presentation/  AutofillPresentationFactory (dropdown + inline), AutofillSaveUiFactory ("Save password?" card)
   settings/      AutofillPreferences, FillMode, AutofillSettingsActivity
   unlock/        AutofillUnlockActivity
+
+passcodes-native-crypto/             Kotlin/JNI twin of src/features/crypto (decrypt only, so far)
+  android/
+    src/main/cpp/                    JNI shim linked against libsodium (see its own README.md)
+    src/main/java/.../crypto/        NativeSodium, PayloadFormat, VaultCipher, CryptoError
 ```
 
-A autofill & also importer/exporter module should depend on the database module
-and call `PasscodesDatabase` — nothing else needs to know
-about SQLite.
+Autofill, importer/exporter, and (eventually) the database migration all
+depend on the database module and call `PasscodesDatabase` — nothing else
+needs to know about SQLite. `passcodes-native-crypto` has no dependency on
+the database module (yet); it is a standalone decrypt primitive that the
+Autofill unlock path will call once Keystore-based key management exists.
+See its own `README.md` for the libsodium-reuse decision and what is still
+unverified without a real Android build.
 
 ## Autofill personal details
 
