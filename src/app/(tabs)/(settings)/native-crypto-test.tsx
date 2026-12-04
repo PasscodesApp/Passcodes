@@ -57,7 +57,7 @@ function describeNativeError(error: unknown): string {
     case "ERR_KEY_INVALIDATED":
       return "The stored key was invalidated (new biometric enrolled, or screen lock removed) and has been cleared. Store it again.";
     case "ERR_NO_VAULT_KEY_STORED":
-      return "No key is stored yet — use \"Encrypt & store key\" first.";
+      return 'No key is stored yet — use "Encrypt & store key" first.';
     default:
       return error instanceof Error ? error.message : "Something went wrong.";
   }
@@ -72,7 +72,13 @@ function StatusLine({ status, label }: { status: CheckStatus; label: string }) {
         ? theme.colors.error
         : theme.colors.onSurfaceVariant;
   const prefix =
-    status === "idle" ? "—" : status === "running" ? "…" : status === "pass" ? "✓" : "✗";
+    status === "idle"
+      ? "—"
+      : status === "running"
+        ? "…"
+        : status === "pass"
+          ? "✓"
+          : "✗";
   return (
     <Text variant="bodySmall" style={{ color }}>
       {prefix} {label}
@@ -123,7 +129,9 @@ export default function NativeCryptoTestScreen() {
         );
         if (plaintext === VECTOR.plaintext) {
           setVectorStatus("pass");
-          setVectorMessage("Kotlin decrypted the known-answer vector correctly.");
+          setVectorMessage(
+            "Kotlin decrypted the known-answer vector correctly.",
+          );
         } else {
           setVectorStatus("fail");
           setVectorMessage("Decrypted, but the text didn't match the vector.");
@@ -172,7 +180,9 @@ export default function NativeCryptoTestScreen() {
 
     try {
       const plaintext =
-        await PasscodesNativeCryptoModule.decryptWithStoredKey(storedCiphertext);
+        await PasscodesNativeCryptoModule.decryptWithStoredKey(
+          storedCiphertext,
+        );
       setUnlockStatus("pass");
       setUnlockMessage("Biometric unwrap + native decrypt succeeded.");
       setDecryptedNote(plaintext);
@@ -233,8 +243,8 @@ export default function NativeCryptoTestScreen() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
         {Platform.OS !== "android" ? (
           <Text variant="bodyMedium" style={{ color: theme.colors.error }}>
-            passcodes-native-crypto is Android only — nothing here will work
-            on this platform.
+            passcodes-native-crypto is Android only — nothing here will work on
+            this platform.
           </Text>
         ) : null}
 
@@ -263,7 +273,11 @@ export default function NativeCryptoTestScreen() {
               Re-derives features/crypto/vectors.ts's fixed key and asks the
               native module to decrypt its payload. No biometrics involved.
             </Text>
-            <Button mode="contained" onPress={runVectorTest} loading={vectorStatus === "running"}>
+            <Button
+              mode="outlined"
+              onPress={runVectorTest}
+              loading={vectorStatus === "running"}
+            >
               Run vector test
             </Button>
             {vectorMessage !== "" && (
@@ -274,18 +288,24 @@ export default function NativeCryptoTestScreen() {
 
         <Card>
           <Card.Content style={{ gap: 12 }}>
-            <Text variant="titleMedium">2. Keystore + biometric round trip</Text>
+            <Text variant="titleMedium">
+              2. Keystore + biometric round trip
+            </Text>
             <Text
               variant="bodySmall"
               style={{ color: theme.colors.onSurfaceVariant }}
             >
               Encrypts the note below with the password (TypeScript side),
-              stores the derived key with storeVaultKey() (shows a
-              biometric prompt), then unwraps it and decrypts the note again
-              through the native module (another biometric prompt).
+              stores the derived key with storeVaultKey() (shows a biometric
+              prompt), then unwraps it and decrypts the note again through the
+              native module (another biometric prompt).
             </Text>
 
-            <FormTextField label="Note to encrypt" value={note} onChangeText={setNote} />
+            <FormTextField
+              label="Note to encrypt"
+              value={note}
+              onChangeText={setNote}
+            />
             <SecureTextField
               label="Password"
               value={password}
@@ -294,7 +314,7 @@ export default function NativeCryptoTestScreen() {
             />
 
             <Button
-              mode="contained"
+              mode="outlined"
               onPress={runStoreKey}
               loading={busy && storeStatus === "running"}
               disabled={busy || !password || !note}
@@ -306,7 +326,7 @@ export default function NativeCryptoTestScreen() {
             )}
 
             <Button
-              mode="contained-tonal"
+              mode="tonal"
               onPress={runUnlockAndDecrypt}
               loading={busy && unlockStatus === "running"}
               disabled={busy || !storedCiphertext}
