@@ -4,14 +4,14 @@ import Text from "@/components/Text";
 import Config from "@/config";
 import { isAppLockEnabled, toggleAppLock } from "@/features/biometrics";
 import {
-  isScreenshotPreventionEnabled,
-  toggleScreenshotPrevention,
-} from "@/features/screenshot-prevention";
-import {
   FaviconProviderDialog,
   getFaviconProviderLabel,
   useFaviconProvider,
 } from "@/features/favicons";
+import {
+  isScreenshotPreventionEnabled,
+  toggleScreenshotPrevention,
+} from "@/features/screenshot-prevention";
 import {
   setHomeLayout,
   useHomeLayout,
@@ -92,7 +92,6 @@ export default function SettingsScreen() {
         >
           Settings
         </Text>
-
         <Card>
           <List.Section style={{ margin: 15 }}>
             <List.Item
@@ -171,7 +170,6 @@ export default function SettingsScreen() {
             />
           </List.Section>
         </Card>
-
         <Card>
           <List.Section style={{ margin: 15 }}>
             <List.Item
@@ -200,7 +198,6 @@ export default function SettingsScreen() {
             />
           </List.Section>
         </Card>
-
         <Card>
           <List.Section style={{ margin: 15 }}>
             <List.Item
@@ -250,7 +247,6 @@ export default function SettingsScreen() {
             />
           </List.Section>
         </Card>
-
         <Card>
           <List.Section style={{ margin: 15 }}>
             <List.Item
@@ -327,34 +323,33 @@ export default function SettingsScreen() {
           </List.Section>
         </Card>
 
-        {__DEV__ ? (
-          <Card>
-            <List.Section style={{ margin: 15 }}>
-              <List.Item
-                title="Native crypto test"
-                description="Dev only: test the Android Keystore/biometric crypto module"
-                left={(props) => (
-                  <FontAwesome6
-                    {...props}
-                    name="flask"
-                    iconStyle="solid"
-                    size={20}
-                  />
-                )}
-                right={(props) => (
-                  <FontAwesome6
-                    {...props}
-                    name="chevron-right"
-                    iconStyle="solid"
-                    size={20}
-                  />
-                )}
-                onPress={() => router.navigate("/native-crypto-test")}
-              />
-            </List.Section>
-          </Card>
-        ) : null}
+        {/* Cypto Test modules will stay in app, utill we offically have encryption. */}
 
+        <Card>
+          <List.Section style={{ margin: 15 }}>
+            <List.Item
+              title="Native crypto test"
+              description="Dev only: test the Android Keystore/biometric crypto module"
+              left={(props) => (
+                <FontAwesome6
+                  {...props}
+                  name="flask"
+                  iconStyle="solid"
+                  size={20}
+                />
+              )}
+              right={(props) => (
+                <FontAwesome6
+                  {...props}
+                  name="chevron-right"
+                  iconStyle="solid"
+                  size={20}
+                />
+              )}
+              onPress={() => router.navigate("/native-crypto-test")}
+            />
+          </List.Section>
+        </Card>
         <Card>
           <List.Section style={{ margin: 15 }}>
             <List.Item
@@ -417,7 +412,6 @@ export default function SettingsScreen() {
             />
           </List.Section>
         </Card>
-
         <Card>
           <Card.Content>
             <Text
@@ -442,7 +436,6 @@ export default function SettingsScreen() {
             </Card.Content>
           </Card.Content>
         </Card>
-
         <Card>
           <Card.Content style={{ gap: 12 }}>
             <Card.Title
