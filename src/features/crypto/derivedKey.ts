@@ -86,6 +86,18 @@ export class DerivedKey {
     }
   }
 
+  /**
+   * Exports the raw derived key as base64. The ONLY intended use is handing
+   * it to `modules/passcodes-native-crypto`'s `storeVaultKey()` bridge
+   * function, so the Android Autofill path can wrap it with the device's
+   * Keystore for biometric unlock. Treat the return value exactly like the
+   * master password itself: never log it, persist it anywhere else (it must
+   * never reach SQLite or any JS-side storage), or send it off-device.
+   */
+  exportKeyBase64(): string {
+    return base64Encode(this.requireKey());
+  }
+
   /** Wipes the key from memory. Call when the vault locks. Safe to call twice. */
   destroy(): void {
     if (this.key !== null) {

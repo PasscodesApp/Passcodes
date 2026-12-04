@@ -327,6 +327,34 @@ export default function SettingsScreen() {
           </List.Section>
         </Card>
 
+        {__DEV__ ? (
+          <Card>
+            <List.Section style={{ margin: 15 }}>
+              <List.Item
+                title="Native crypto test"
+                description="Dev only: test the Android Keystore/biometric crypto module"
+                left={(props) => (
+                  <FontAwesome6
+                    {...props}
+                    name="flask"
+                    iconStyle="solid"
+                    size={20}
+                  />
+                )}
+                right={(props) => (
+                  <FontAwesome6
+                    {...props}
+                    name="chevron-right"
+                    iconStyle="solid"
+                    size={20}
+                  />
+                )}
+                onPress={() => router.navigate("/native-crypto-test")}
+              />
+            </List.Section>
+          </Card>
+        ) : null}
+
         <Card>
           <List.Section style={{ margin: 15 }}>
             <List.Item

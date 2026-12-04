@@ -2,11 +2,20 @@
 
 Android-only. A small native (Kotlin + JNI + libsodium) module that lets
 **Autofill decrypt Passcodes V2 payloads without the React Native JS
-runtime**. First milestone only: **decrypt given an already-derived 32-byte
-vault key**. It does not yet do Argon2id, encryption, Android Keystore key
-wrapping, or anything database/Autofill-UI related -- those are later,
-separate milestones (see "What's NOT here yet" below), kept apart on
-purpose so this piece can be reviewed and tested on its own first.
+runtime**.
+
+Two milestones done so far:
+
+1. **Decrypt given an already-derived 32-byte vault key** (`VaultCipher`).
+2. **Android Keystore key wrapping, biometric-gated** (`VaultKeyManager`):
+   wrap/persist/unwrap/revoke that same vault key, so it never needs to
+   be re-derived (no Argon2id) just to unlock after a restart -- as long
+   as biometric unlock is enabled.
+
+It still does not do Argon2id itself, encryption (only decrypt), or
+anything database/Autofill-UI related -- those are later, separate
+milestones (see "What's NOT here yet" below), kept apart on purpose so
+each piece can be reviewed and tested independently.
 
 ## Why this module exists
 
@@ -29,15 +38,68 @@ android/
   src/main/java/.../crypto/
     NativeSodium.kt             1:1 JNI bindings (external fun)
     PayloadFormat.kt            pure-JVM port of constants.ts + format.ts (header/base64 parsing, no native dep)
-    VaultCipher.kt               public API: decrypt(payloadBase64, vaultKey) -- mirrors core.ts's open()
+    VaultCipher.kt               decrypt(payloadBase64, vaultKey) -- mirrors core.ts's open()
+    VaultKeyManager.kt           Android Keystore AES-256-GCM wrap/unwrap of the vault key, biometric-gated
     CryptoError.kt               mirrors the subset of errors.ts this module needs
-    PasscodesNativeCryptoModule.kt  minimal Expo module registration (one dev health-check function)
+    PasscodesNativeCryptoModule.kt  JS-facing bridge: see "The JS bridge" below
   src/test/.../PayloadFormatTest.kt        JVM unit tests (no device needed)
   src/androidTest/.../VaultCipherVectorTest.kt  instrumented cross-platform vector test (needs a device/emulator)
+src/
+  PasscodesNativeCrypto.types.ts       the bridge's TS interface (doc comments = the real spec)
+  PasscodesNativeCryptoModule.ts       requireNativeModule() wrapper (Android)
+  PasscodesNativeCryptoModule.web.ts   throwing stub for other platforms (iOS has no implementation either, matching passcodes-autofill-service's own existing gap)
 ```
 
 Plus `plugins/withLibsodiumPackaging/` at the repo root (an Expo config
-plugin, wired into `app.config.ts`) -- see "Packaging" below.
+plugin, wired into `app.config.ts`) -- see "Packaging" below. Plus
+`src/app/(tabs)/(settings)/native-crypto-test.tsx` at the repo root -- a
+`__DEV__`-only Settings screen exercising this module end to end (see
+"Trying it from RN" below).
+
+## The JS bridge
+
+`PasscodesNativeCryptoModule` (import from
+`modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule`) exposes:
+
+- `isAvailable()`, `isVaultKeyStored()`, `revokeVaultKey()` -- status/control.
+- `decrypt(payloadBase64, vaultKeyBase64)` -- pure test entry point, no
+  Keystore/biometrics: decrypt anything `features/crypto`'s `encrypt()`
+  produced, given the raw key. This is what proves Kotlin/TS interop.
+- `storeVaultKey(vaultKeyBase64)` / `unlockVaultKey()` /
+  `decryptWithStoredKey(payloadBase64)` -- the Keystore + biometric path
+  (`VaultKeyManager`). Each shows a biometric prompt (BIOMETRIC_STRONG
+  only, no device-credential fallback -- see VaultKeyManager.kt's doc
+  comment for why).
+
+**Getting the raw key bytes to hand to `storeVaultKey`/`decrypt`:**
+`features/crypto`'s `DerivedKey` (from `deriveKey()`) deliberately never
+exposed its raw key before now -- this change adds
+`DerivedKey.exportKeyBase64()` for exactly this one purpose. Treat its
+return value like the master password itself (never log it, never store
+it anywhere except by immediately handing it to `storeVaultKey`).
+
+This bridge is for RN-side setup (store/revoke the wrapped key when the
+user turns biometric Autofill unlock on/off) and for testing -- it is
+**not** the production Autofill decrypt path, which will call
+`VaultKeyManager`/`VaultCipher` directly from Kotlin, never crossing the
+JS bridge (per the primary goal: decrypt independent of the JS runtime).
+
+## Trying it from RN
+
+A `__DEV__`-only Settings screen,
+`src/app/(tabs)/(settings)/native-crypto-test.tsx` ("Native crypto test"),
+runs two checks on a real device:
+
+1. **Cross-platform vector test** -- re-derives `features/crypto/vectors.ts`'s
+   fixed key with the public `deriveKey()`/`readDescriptor()` API, exports
+   it, and asks the native module to decrypt the vector's payload. No
+   biometrics involved; this is the most direct TS/Kotlin interop proof.
+2. **Keystore + biometric round trip** -- encrypts a note (TypeScript
+   side) with a password you type in, stores the derived key
+   (`storeVaultKey`, biometric prompt), then unwraps it and decrypts the
+   note again through the native module (`decryptWithStoredKey`, another
+   biometric prompt) -- end-to-end proof that wrap -> persist -> unwrap
+   -> decrypt works on a real device.
 
 ## The reference: TypeScript is the source of truth
 
@@ -50,10 +112,20 @@ in sync with, these files by hand (no codegen):
 - `src/features/crypto/core.ts` -- `VaultCipher.decrypt`'s `open()` logic
   (header-prefix verification, empty AEAD associated data)
 - `src/features/crypto/vectors.ts` -- `VECTOR`, the known-answer payload
-  used by `VaultCipherVectorTest`
+  used by `VaultCipherVectorTest` and the "Cross-platform vector test" in
+  `native-crypto-test.tsx`
+- `src/features/crypto/derivedKey.ts` -- `DerivedKey.exportKeyBase64()`,
+  the one sanctioned way to get the raw vault key out of the TS side and
+  into `storeVaultKey`/`decrypt`
 
 If any of those change (a new `FORMAT_VERSION`, a different KDF, etc.),
 this module needs the matching change, and this README needs updating.
+
+`VaultKeyManager.kt` has no TypeScript equivalent to mirror -- Android
+Keystore wrapping is new, Android-only ground (nothing in `features/crypto`
+does this; `grep`ing the whole repo for `AndroidKeyStore`/
+`KeyGenParameterSpec`/`EncryptedSharedPreferences` before this change found
+zero hits anywhere).
 
 ## Acquiring libsodium: reuse vs. vendor
 
@@ -153,6 +225,26 @@ depend on the standard `sodium.h` API, not on where the `.so` came from.
       the TS side already measures this for the RN runtime; worth
       comparing against the native path once Argon2id is actually wired
       up there too).
+- [ ] On a real device with biometrics enrolled: open the `__DEV__`-only
+      "Native crypto test" Settings screen and run both checks (the vector
+      test, then "Encrypt & store key" followed by "Unlock & decrypt").
+      Confirms `KeyGenParameterSpec`/`BiometricPrompt.CryptoObject` wiring
+      actually works -- this is new ground for the app (no prior Keystore
+      usage anywhere), so the `setUserAuthenticationParameters(0, ...)` /
+      `setUserAuthenticationValidityDurationSeconds(-1)` per-API-level
+      branch in `VaultKeyManager.getOrCreateSecretKey()` especially needs
+      a real device to confirm (it was written from the documented Android
+      Keystore API contract, not tested).
+- [ ] Enroll a new fingerprint/face (or remove the screen lock entirely)
+      after storing a key, then try "Unlock & decrypt": confirm it fails
+      with `ERR_KEY_INVALIDATED`, that `revokeVaultKey()` runs
+      automatically, and that storing again afterwards works.
+- [ ] Confirm `BiometricPrompt.PromptInfo.Builder().setAllowedAuthenticators(BIOMETRIC_STRONG)`
+      (no `DEVICE_CREDENTIAL`) actually shows a biometric-only prompt (no
+      PIN/pattern fallback) and that `CryptoObject`-based auth doesn't
+      throw on the test device's API level -- this combination was chosen
+      deliberately (see `VaultKeyManager.kt`'s doc comment) but not
+      exercised on a device.
 
 ## What's NOT here yet (explicitly deferred, by the user's own instructions)
 
@@ -165,10 +257,6 @@ depend on the standard `sodium.h` API, not on where the `.so` came from.
 - **Encryption.** Only `crypto_aead_xchacha20poly1305_ietf_decrypt` is
   exposed as a product-facing path; no `_encrypt` binding yet (not needed
   until a save/migration path exists).
-- **Android Keystore key wrapping / biometric `CryptoObject` unwrap.** A
-  real `VaultKeyManager` (AES-GCM Keystore key wrapping the Argon2id
-  vault key, biometric-gated) is the next milestone -- this module just
-  needs to exist first so that piece has something to call.
 - **Any change to `PasswordReader`/`PasscodesDatabase`, column-level
   encryption, or the Autofill service/unlock Activity.** Out of scope for
   this change entirely; "don't rewrite the existing Autofill or database

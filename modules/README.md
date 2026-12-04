@@ -22,19 +22,21 @@ passcodes-autofill-service/          Android Autofill; depends on the database m
   settings/      AutofillPreferences, FillMode, AutofillSettingsActivity
   unlock/        AutofillUnlockActivity
 
-passcodes-native-crypto/             Kotlin/JNI twin of src/features/crypto (decrypt only, so far)
+passcodes-native-crypto/             Kotlin/JNI twin of src/features/crypto
   android/
     src/main/cpp/                    JNI shim linked against libsodium (see its own README.md)
-    src/main/java/.../crypto/        NativeSodium, PayloadFormat, VaultCipher, CryptoError
+    src/main/java/.../crypto/        NativeSodium, PayloadFormat, VaultCipher, VaultKeyManager, CryptoError, PasscodesNativeCryptoModule (JS bridge)
+  src/                               requireNativeModule() wrapper + types, used from RN
 ```
 
 Autofill, importer/exporter, and (eventually) the database migration all
 depend on the database module and call `PasscodesDatabase` — nothing else
 needs to know about SQLite. `passcodes-native-crypto` has no dependency on
-the database module (yet); it is a standalone decrypt primitive that the
-Autofill unlock path will call once Keystore-based key management exists.
-See its own `README.md` for the libsodium-reuse decision and what is still
-unverified without a real Android build.
+the database module (yet); it is a standalone decrypt + Keystore-wrapping
+module that the Autofill unlock path will call directly from Kotlin once
+that wiring happens (its current JS bridge is for RN-side setup/testing
+only — see BR-ENC-05). See its own `README.md` for the libsodium-reuse
+decision and what is still unverified without a real Android build/device.
 
 ## Autofill personal details
 

@@ -85,6 +85,11 @@ dependencies {
 
   implementation "androidx.core:core-ktx:1.19.1"
 
+  // BiometricPrompt + CryptoObject, to authorize the Android Keystore key
+  // that wraps/unwraps the vault key (VaultKeyManager). Same version as
+  // modules/passcodes-autofill-service already uses.
+  implementation "androidx.biometric:biometric:1.4.0-alpha07"
+
   // Pure-JVM unit tests (PayloadFormatTest): no device/emulator, no
   // native library. See android/README.md for why this module has tests
   // at all (the user explicitly asked for cross-platform decryption tests).
