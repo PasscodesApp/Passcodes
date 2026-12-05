@@ -1,6 +1,14 @@
-import { PasscodesNativeCryptoModuleInterface } from "./PasscodesNativeCrypto.types";
+import {
+  PasscodesNativeCryptoModuleInterface,
+  UnlockedVaultKey,
+} from "./PasscodesNativeCrypto.types";
 
 const WARNING = "passcodes-native-crypto is only implemented on Android.";
+
+function warnAndThrow(): never {
+  console.warn(WARNING);
+  throw new Error(WARNING);
+}
 
 const PasscodesNativeCryptoWeb: PasscodesNativeCryptoModuleInterface = {
   isAvailable(): boolean {
@@ -16,23 +24,27 @@ const PasscodesNativeCryptoWeb: PasscodesNativeCryptoModuleInterface = {
   },
 
   async decrypt(): Promise<string> {
-    console.warn(WARNING);
-    throw new Error(WARNING);
+    warnAndThrow();
+  },
+
+  async encrypt(): Promise<string> {
+    warnAndThrow();
   },
 
   async storeVaultKey(): Promise<void> {
-    console.warn(WARNING);
-    throw new Error(WARNING);
+    warnAndThrow();
   },
 
-  async unlockVaultKey(): Promise<string> {
-    console.warn(WARNING);
-    throw new Error(WARNING);
+  async unlockVaultKey(): Promise<UnlockedVaultKey> {
+    warnAndThrow();
   },
 
   async decryptWithStoredKey(): Promise<string> {
-    console.warn(WARNING);
-    throw new Error(WARNING);
+    warnAndThrow();
+  },
+
+  async encryptWithStoredKey(): Promise<string> {
+    warnAndThrow();
   },
 };
 

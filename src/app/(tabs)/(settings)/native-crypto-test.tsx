@@ -2,7 +2,7 @@
  * Developer-only diagnostic screen for modules/passcodes-native-crypto
  * (Android's Kotlin/JNI twin of features/crypto). Not a user-facing
  * feature — only reachable from Settings when __DEV__ is true (see
- * settings.tsx). Two independent checks:
+ * settings.tsx). Three independent checks:
  *
  *  1. Cross-platform known-answer vector: re-derives features/crypto's own
  *     fixed test vector's key (features/crypto/vectors.ts's VECTOR) with
@@ -11,11 +11,16 @@
  *     with them — proving Kotlin decrypts exactly what the TypeScript
  *     reference (and the vector's original libsodium C reference) does.
  *  2. End to end: encrypts a note with a password here (TypeScript side),
- *     stores the derived key via the native module's Android-Keystore +
- *     biometric wrapping (storeVaultKey), then unwraps it and decrypts
- *     the note again through the SAME native path Autofill will
- *     eventually use (decryptWithStoredKey) — without the raw key ever
+ *     stores the derived key + descriptor via the native module's
+ *     Android-Keystore + biometric wrapping (storeVaultKey), then unwraps
+ *     it and decrypts the note again through the SAME native path
+ *     Autofill will use (decryptWithStoredKey) — without the raw key ever
  *     being read back into JS in that second step.
+ *  3. Autosave round trip: encrypts a NEW note entirely natively
+ *     (encryptWithStoredKey — biometric unwrap of the same stored key +
+ *     descriptor from check 2), then decrypts that output the same way,
+ *     proving the native encrypt path Autosave will use is self-
+ *     consistent end to end.
  *
  * Never logs the password, note text, or any key bytes.
  */
@@ -94,6 +99,11 @@ export default function NativeCryptoTestScreen() {
   const [decryptedNote, setDecryptedNote] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const [autosaveNote, setAutosaveNote] = useState("");
+  const [autosaveStatus, setAutosaveStatus] = useState<CheckStatus>("idle");
+  const [autosaveMessage, setAutosaveMessage] = useState("");
+  const [autosaveRoundTrippedNote, setAutosaveRoundTrippedNote] = useState("");
+
   function refreshStatus() {
     setAvailable(PasscodesNativeCryptoModule.isAvailable());
     setKeyStored(PasscodesNativeCryptoModule.isVaultKeyStored());
@@ -139,10 +149,10 @@ export default function NativeCryptoTestScreen() {
     try {
       const ciphertext = derived.encrypt(note);
       const keyBase64 = derived.exportKeyBase64();
-      await PasscodesNativeCryptoModule.storeVaultKey(keyBase64);
+      await PasscodesNativeCryptoModule.storeVaultKey(keyBase64, derived.descriptor);
       setStoredCiphertext(ciphertext);
       setStoreStatus("pass");
-      setStoreMessage("Key wrapped and stored via Android Keystore.");
+      setStoreMessage("Key + descriptor wrapped and stored via Android Keystore.");
       refreshStatus();
     } catch (e: unknown) {
       setStoreStatus("fail");
@@ -174,6 +184,32 @@ export default function NativeCryptoTestScreen() {
     }
   }
 
+  async function runAutosaveRoundTrip() {
+    if (busy || !autosaveNote) return;
+    setBusy(true);
+    setAutosaveStatus("running");
+    setAutosaveMessage("");
+    setAutosaveRoundTrippedNote("");
+
+    try {
+      const payload = await PasscodesNativeCryptoModule.encryptWithStoredKey(autosaveNote);
+      const plaintext = await PasscodesNativeCryptoModule.decryptWithStoredKey(payload);
+      if (plaintext === autosaveNote) {
+        setAutosaveStatus("pass");
+        setAutosaveMessage("Native encrypt + native decrypt round-tripped correctly.");
+        setAutosaveRoundTrippedNote(plaintext);
+      } else {
+        setAutosaveStatus("fail");
+        setAutosaveMessage("Round-tripped, but the text didn't match.");
+      }
+    } catch (e: unknown) {
+      setAutosaveStatus("fail");
+      setAutosaveMessage(describeNativeError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function runRevoke() {
     PasscodesNativeCryptoModule.revokeVaultKey();
     setStoredCiphertext("");
@@ -182,6 +218,9 @@ export default function NativeCryptoTestScreen() {
     setUnlockStatus("idle");
     setUnlockMessage("");
     setDecryptedNote("");
+    setAutosaveStatus("idle");
+    setAutosaveMessage("");
+    setAutosaveRoundTrippedNote("");
     refreshStatus();
   }
 
@@ -284,6 +323,42 @@ export default function NativeCryptoTestScreen() {
             <Button mode="outlined" onPress={runRevoke}>
               Revoke stored key
             </Button>
+          </Card.Content>
+        </Card>
+
+        <Card>
+          <Card.Content style={{ gap: 12 }}>
+            <Text variant="titleMedium">3. Autosave round trip (native encrypt)</Text>
+            <Text
+              variant="bodySmall"
+              style={{ color: theme.colors.onSurfaceVariant }}
+            >
+              Uses the key stored in check 2 above: encrypts a new note
+              entirely natively (encryptWithStoredKey), then decrypts that
+              output the same way — two biometric prompts, no raw key ever
+              reaching JS.
+            </Text>
+
+            <FormTextField
+              label="Note to encrypt natively"
+              value={autosaveNote}
+              onChangeText={setAutosaveNote}
+            />
+
+            <Button
+              mode="contained"
+              onPress={runAutosaveRoundTrip}
+              loading={busy && autosaveStatus === "running"}
+              disabled={busy || !autosaveNote || !keyStored}
+            >
+              Encrypt &amp; decrypt (biometric x2)
+            </Button>
+            {autosaveMessage !== "" && (
+              <StatusLine status={autosaveStatus} label={autosaveMessage} />
+            )}
+            {autosaveRoundTrippedNote !== "" && (
+              <Text variant="bodyMedium">Round-tripped: {autosaveRoundTrippedNote}</Text>
+            )}
           </Card.Content>
         </Card>
 

@@ -12,26 +12,29 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import javax.crypto.Cipher
 
 /**
- * JS-facing surface of this module.
+ * JS-facing surface of this module. Everything here delegates to
+ * [VaultCipher] (encrypt/decrypt) and [VaultKeyManager] (Keystore wrap +
+ * SharedPreferences persistence) -- this file is only the Promise/
+ * BiometricPrompt plumbing around them.
  *
- * `decrypt()` is the plain, no-storage test entry point: given a payload
- * and an explicit base64 vault key, prove Kotlin decrypts the same way
- * `features/crypto` does on the TS side (e.g. feed it an `encrypt()`
- * output from the RN app, or features/crypto/vectors.ts's VECTOR, and
- * compare).
+ * `decrypt()` / `encrypt()` are plain, no-storage functions: given an
+ * explicit base64 vault key (+ descriptor, for encrypt), prove Kotlin
+ * round-trips the same way `features/crypto` does on the TS side (e.g.
+ * feed it a `core.ts` vector, or each other's output, and compare).
  *
  * `storeVaultKey` / `unlockVaultKey` / `decryptWithStoredKey` /
- * `revokeVaultKey` / `isVaultKeyStored` exercise the full Android-Keystore
- * + BiometricPrompt path (VaultKeyManager) -- these are what the RN app
- * calls when the user turns biometric unlock on/off, and what a test
- * screen can use to prove the whole wrap -> persist -> biometric unwrap
- * -> decrypt chain works end to end.
+ * `encryptWithStoredKey` / `revokeVaultKey` / `isVaultKeyStored` exercise
+ * the full Android-Keystore + BiometricPrompt path -- these are what the
+ * RN app calls when the user turns biometric unlock on/off, and what a
+ * test screen can use to prove the whole
+ * wrap -> persist -> biometric unwrap -> encrypt/decrypt chain works end
+ * to end.
  *
- * None of this is the production Autofill decrypt path yet (that stays
- * entirely native-to-native, independent of the JS runtime, per the
- * primary goal) -- this bridge exists for RN-side setup (storing/revoking
- * the wrapped key when the user changes their biometric-unlock
- * preference) and for testing.
+ * `encrypt`/`decrypt`/`encryptWithStoredKey`/`decryptWithStoredKey` are
+ * also exactly what the production Autofill/Autosave native path calls --
+ * entirely native-to-native and independent of the JS runtime for the
+ * actual save/fill flow, but reachable from JS too (same code, no
+ * duplication) for RN-side setup and testing.
  */
 class PasscodesNativeCryptoModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -77,11 +80,30 @@ class PasscodesNativeCryptoModule : Module() {
       }
     }
 
+    // Pure counterpart to decrypt(): no Keystore, no storage, no biometric
+    // prompt. `descriptorBase64` is `DerivedKey.descriptor` from the TS
+    // side (or PayloadFormat.strictBase64Encode(encodeHeader(...)) here) --
+    // it must describe the same salt/KDF settings `vaultKeyBase64` was
+    // derived with.
+    AsyncFunction("encrypt") { plaintextUtf8: String, vaultKeyBase64: String, descriptorBase64: String, promise: Promise ->
+      try {
+        val vaultKey = PayloadFormat.strictBase64Decode(vaultKeyBase64)
+        val header = PayloadFormat.decodeDescriptor(descriptorBase64)
+        promise.resolve(VaultCipher.encryptString(plaintextUtf8, vaultKey, header))
+      } catch (e: CryptoError) {
+        promise.reject(errorCode(e), e.message, e)
+      } catch (e: Throwable) {
+        promise.reject("ERR_UNEXPECTED", e.message ?: "Unexpected error.", e)
+      }
+    }
+
     // Wraps `vaultKeyBase64` with the biometric-gated Keystore key and
-    // persists only the wrapped bytes + IV. Shows a biometric prompt (the
-    // RN side should call this right after the user unlocks with their
-    // master password and opts in to biometric autofill unlock).
-    AsyncFunction("storeVaultKey") { vaultKeyBase64: String, promise: Promise ->
+    // persists the wrapped bytes + IV + descriptor (overwriting whatever
+    // was stored before -- there's no separate "update" call). Shows a
+    // biometric prompt (the RN side should call this right after the user
+    // unlocks with their master password and opts in to biometric
+    // autofill unlock).
+    AsyncFunction("storeVaultKey") { vaultKeyBase64: String, descriptorBase64: String, promise: Promise ->
       val context = appContext.reactContext
       val activity = appContext.currentActivity as? FragmentActivity
       if (context == null || activity == null) {
@@ -97,6 +119,17 @@ class PasscodesNativeCryptoModule : Module() {
       }
       if (vaultKey.size != PayloadFormat.KEY_BYTES) {
         promise.reject("ERR_INVALID_INPUT", "Vault key must be ${PayloadFormat.KEY_BYTES} bytes.", null)
+        return@AsyncFunction
+      }
+      val descriptor = try {
+        val bytes = PayloadFormat.strictBase64Decode(descriptorBase64.trim())
+        if (bytes.size != PayloadFormat.HEADER_BYTES) {
+          throw CryptoError.InvalidInput("Descriptor must decode to exactly ${PayloadFormat.HEADER_BYTES} bytes.")
+        }
+        PayloadFormat.decodeHeader(bytes) // validates version/KDF id/params; what's stored is the raw bytes below
+        bytes
+      } catch (e: CryptoError) {
+        promise.reject(errorCode(e), e.message, e)
         return@AsyncFunction
       }
 
@@ -115,30 +148,35 @@ class PasscodesNativeCryptoModule : Module() {
         subtitle = "Confirm it's you to protect your vault key on this device",
         promise = promise,
       ) { authorizedCipher ->
-        val ciphertext = authorizedCipher.doFinal(vaultKey)
-        VaultKeyManager.persistWrappedKey(
+        val wrappedKey = authorizedCipher.doFinal(vaultKey)
+        VaultKeyManager.persistKey(
           context,
-          VaultKeyManager.WrappedVaultKey(ciphertext, authorizedCipher.iv),
+          VaultKeyManager.StoredVaultKey(wrappedKey, authorizedCipher.iv, descriptor),
         )
         promise.resolve(null)
       }
     }
 
-    // Unwraps the stored vault key and hands the raw bytes back to JS
-    // (base64). Exists for testing / RN-side use, NOT for the Autofill
-    // path (which will call VaultKeyManager + VaultCipher directly in
-    // Kotlin, never crossing the JS bridge).
+    // Unwraps the stored vault key and hands both the raw key and its
+    // descriptor back to JS (base64). Exists for testing / RN-side use,
+    // NOT for the Autofill path (which calls VaultKeyManager + VaultCipher
+    // directly in Kotlin, never crossing the JS bridge).
     AsyncFunction("unlockVaultKey") { promise: Promise ->
-      unwrapVaultKey(promise) { vaultKey ->
-        promise.resolve(Base64.encodeToString(vaultKey, Base64.NO_WRAP))
+      unwrapVaultKey(promise) { vaultKey, descriptor ->
+        promise.resolve(
+          mapOf(
+            "vaultKeyBase64" to Base64.encodeToString(vaultKey, Base64.NO_WRAP),
+            "descriptorBase64" to Base64.encodeToString(descriptor, Base64.NO_WRAP),
+          ),
+        )
       }
     }
 
     // One call exercising the whole chain: biometric unwrap, then decrypt
     // -- the most direct way for an RN test screen to prove "Autofill's
-    // future decrypt path would actually work on this device".
+    // decrypt path actually works on this device".
     AsyncFunction("decryptWithStoredKey") { payloadBase64: String, promise: Promise ->
-      unwrapVaultKey(promise) { vaultKey ->
+      unwrapVaultKey(promise) { vaultKey, _ ->
         try {
           promise.resolve(VaultCipher.decryptToString(payloadBase64, vaultKey))
         } catch (e: CryptoError) {
@@ -146,10 +184,24 @@ class PasscodesNativeCryptoModule : Module() {
         }
       }
     }
+
+    // Same idea for the encrypt direction -- "Autosave's encrypt path
+    // actually works on this device". Uses the stored descriptor, so the
+    // caller only has to supply the plaintext.
+    AsyncFunction("encryptWithStoredKey") { plaintextUtf8: String, promise: Promise ->
+      unwrapVaultKey(promise) { vaultKey, descriptor ->
+        try {
+          val header = PayloadFormat.decodeHeader(descriptor)
+          promise.resolve(VaultCipher.encryptString(plaintextUtf8, vaultKey, header))
+        } catch (e: CryptoError) {
+          promise.reject(errorCode(e), e.message, e)
+        }
+      }
+    }
   }
 
-  /** Shared by unlockVaultKey and decryptWithStoredKey. */
-  private fun unwrapVaultKey(promise: Promise, onUnwrapped: (ByteArray) -> Unit) {
+  /** Shared by unlockVaultKey, decryptWithStoredKey and encryptWithStoredKey. */
+  private fun unwrapVaultKey(promise: Promise, onUnwrapped: (vaultKey: ByteArray, descriptor: ByteArray) -> Unit) {
     val context = appContext.reactContext
     val activity = appContext.currentActivity as? FragmentActivity
     if (context == null || activity == null) {
@@ -157,14 +209,14 @@ class PasscodesNativeCryptoModule : Module() {
       return
     }
 
-    val wrapped = VaultKeyManager.loadWrappedKey(context)
-    if (wrapped == null) {
+    val stored = VaultKeyManager.loadKey(context)
+    if (stored == null) {
       promise.reject("ERR_NO_VAULT_KEY_STORED", "No vault key has been stored (call storeVaultKey first).", null)
       return
     }
 
     val cipher = try {
-      VaultKeyManager.createUnwrapCipher(wrapped.iv)
+      VaultKeyManager.createUnwrapCipher(stored.iv)
     } catch (e: VaultKeyManager.KeyInvalidatedException) {
       VaultKeyManager.revoke(context)
       promise.reject("ERR_KEY_INVALIDATED", e.message, e)
@@ -179,7 +231,7 @@ class PasscodesNativeCryptoModule : Module() {
       promise = promise,
     ) { authorizedCipher ->
       val vaultKey = try {
-        authorizedCipher.doFinal(wrapped.ciphertext)
+        authorizedCipher.doFinal(stored.wrappedKey)
       } catch (e: Throwable) {
         // The wrapped bytes failed to authenticate under the Keystore key
         // (corrupted prefs, or a key mismatch) -- same remedy as
@@ -188,7 +240,7 @@ class PasscodesNativeCryptoModule : Module() {
         promise.reject("ERR_KEY_INVALIDATED", "Stored vault key could not be unwrapped.", e)
         return@authenticateAndRun
       }
-      onUnwrapped(vaultKey)
+      onUnwrapped(vaultKey, stored.descriptor)
     }
   }
 

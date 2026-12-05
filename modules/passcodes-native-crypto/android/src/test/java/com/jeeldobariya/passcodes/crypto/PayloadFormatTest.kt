@@ -58,8 +58,9 @@ class PayloadFormatTest {
       params = PayloadFormat.KdfParams(opsLimit = 3, memLimitKiB = 65536),
       salt = salt,
     )
-    val encoded = encodeHeaderForTest(header)
+    val encoded = PayloadFormat.encodeHeader(header)
     assertEquals(PayloadFormat.HEADER_BYTES, encoded.size)
+    assertArrayEquals(parsedVectorHeaderBytes(), encoded) // same bytes as the real vector's header
 
     val decoded = PayloadFormat.decodeHeader(encoded)
     assertEquals(header.version, decoded.version)
@@ -68,19 +69,36 @@ class PayloadFormatTest {
     assertArrayEquals(header.salt, decoded.salt)
   }
 
-  // format.ts has an encodeHeader() too; this module only needs decode (it
-  // never produces new payloads yet), so this helper exists only for the
-  // round-trip test above and is not part of the module's public API.
-  private fun encodeHeaderForTest(header: PayloadFormat.PayloadHeader): ByteArray {
-    val out = ByteArray(PayloadFormat.HEADER_BYTES)
-    out[0] = header.version.toByte()
-    out[1] = header.kdfId.toByte()
-    val buffer = java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.BIG_ENDIAN)
-    buffer.putInt(2, header.params.opsLimit)
-    buffer.putInt(6, header.params.memLimitKiB)
-    header.salt.copyInto(out, 10)
-    return out
+  @Test
+  fun `decodeDescriptor accepts a base64 header and rejects the wrong length`() {
+    val headerBytes = parsedVectorHeaderBytes()
+    val descriptorBase64 = PayloadFormat.strictBase64Encode(headerBytes)
+
+    val decoded = PayloadFormat.decodeDescriptor(descriptorBase64)
+    assertArrayEquals(headerBytes, PayloadFormat.encodeHeader(decoded))
+
+    assertThrows(CryptoError.InvalidInput::class.java) {
+      PayloadFormat.decodeDescriptor(PayloadFormat.strictBase64Encode(headerBytes.copyOf(headerBytes.size - 1)))
+    }
   }
+
+  @Test
+  fun `strictBase64Encode then strictBase64Decode round-trips for every padding length`() {
+    // Covers all three padding cases (0, 1, 2 bytes of '=') same as the
+    // external Python simulation this was verified against before being
+    // wired into VaultCipher.encrypt. Starts at 1, not 0: strictBase64Encode
+    // of an empty array is "" and strictBase64Decode intentionally rejects
+    // "" (not valid base64 input), matching encoding.ts -- no production
+    // caller ever encodes zero bytes (header+nonce+ciphertext is never
+    // empty), so that's not exercised here.
+    for (length in 1..10) {
+      val bytes = ByteArray(length) { it.toByte() }
+      val decoded = PayloadFormat.strictBase64Decode(PayloadFormat.strictBase64Encode(bytes))
+      assertArrayEquals(bytes, decoded)
+    }
+  }
+
+  private fun parsedVectorHeaderBytes(): ByteArray = PayloadFormat.parsePayload(vectorPayload).headerBytes
 
   @Test
   fun `rejects a truncated payload`() {

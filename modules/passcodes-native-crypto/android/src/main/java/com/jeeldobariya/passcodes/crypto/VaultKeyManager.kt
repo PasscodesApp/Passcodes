@@ -15,13 +15,14 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Wraps/unwraps the (already Argon2id-derived, by the RN side) 32-byte
  * vault key with a hardware-backed, biometric-gated Android Keystore
- * AES-256-GCM key. Only the WRAPPED (encrypted) key and its GCM IV are
- * ever persisted -- never the raw vault key (decision #3: "Never store
- * the raw vault key in DataStore or SQLite"). This module uses a plain
- * SharedPreferences file instead (no new dependency), which is fine: the
- * stored bytes are useless without also passing the Keystore's own
- * biometric gate, so the storage mechanism itself doesn't need to be
- * encrypted again.
+ * AES-256-GCM key. Only the WRAPPED (encrypted) key, its GCM IV, and its
+ * plaintext (non-secret) descriptor are ever persisted -- never the raw
+ * vault key (decision #3: "Never store the raw vault key in DataStore or
+ * SQLite"). This module uses a plain SharedPreferences file instead (no
+ * new dependency), which is fine: the wrapped key bytes are useless
+ * without also passing the Keystore's own biometric gate, so the storage
+ * mechanism itself doesn't need to be encrypted again -- and the
+ * descriptor was never secret to begin with (see [StoredVaultKey]).
  *
  * The Keystore key requires a FRESH biometric authentication for every
  * single use (wrap AND unwrap) -- see getOrCreateSecretKey()'s
@@ -39,6 +40,7 @@ object VaultKeyManager {
   private const val PREFS_NAME = "passcodes_native_crypto_vault_key"
   private const val PREF_WRAPPED_KEY = "wrapped_key"
   private const val PREF_IV = "iv"
+  private const val PREF_DESCRIPTOR = "descriptor"
 
   class KeyInvalidatedException(cause: Throwable) :
     Exception(
@@ -49,7 +51,14 @@ object VaultKeyManager {
       cause,
     )
 
-  data class WrappedVaultKey(val ciphertext: ByteArray, val iv: ByteArray)
+  /**
+   * Everything persisted for one vault key. [wrappedKey]+[iv] are useless
+   * without the Keystore's own biometric gate; [descriptor] (the plain
+   * HEADER_BYTES header -- salt + KDF settings) is NOT secret and is
+   * stored alongside only so `VaultCipher.encrypt` always has the right
+   * header to use without the RN side re-supplying it every call.
+   */
+  data class StoredVaultKey(val wrappedKey: ByteArray, val iv: ByteArray, val descriptor: ByteArray)
 
   private fun keyStore(): KeyStore =
     KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
@@ -133,24 +142,29 @@ object VaultKeyManager {
   private fun prefs(context: Context) =
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-  fun persistWrappedKey(context: Context, wrapped: WrappedVaultKey) {
+  /** Overwrites whatever was previously stored, if anything -- callers never need to clear first. */
+  fun persistKey(context: Context, key: StoredVaultKey) {
     prefs(context).edit()
-      .putString(PREF_WRAPPED_KEY, Base64.encodeToString(wrapped.ciphertext, Base64.NO_WRAP))
-      .putString(PREF_IV, Base64.encodeToString(wrapped.iv, Base64.NO_WRAP))
+      .putString(PREF_WRAPPED_KEY, Base64.encodeToString(key.wrappedKey, Base64.NO_WRAP))
+      .putString(PREF_IV, Base64.encodeToString(key.iv, Base64.NO_WRAP))
+      .putString(PREF_DESCRIPTOR, Base64.encodeToString(key.descriptor, Base64.NO_WRAP))
       .apply()
   }
 
-  fun loadWrappedKey(context: Context): WrappedVaultKey? {
+  /** Null if nothing is stored, or if an older version stored a key without a descriptor. */
+  fun loadKey(context: Context): StoredVaultKey? {
     val stored = prefs(context)
-    val ciphertextB64 = stored.getString(PREF_WRAPPED_KEY, null) ?: return null
+    val wrappedKeyB64 = stored.getString(PREF_WRAPPED_KEY, null) ?: return null
     val ivB64 = stored.getString(PREF_IV, null) ?: return null
-    return WrappedVaultKey(
-      Base64.decode(ciphertextB64, Base64.NO_WRAP),
+    val descriptorB64 = stored.getString(PREF_DESCRIPTOR, null) ?: return null
+    return StoredVaultKey(
+      Base64.decode(wrappedKeyB64, Base64.NO_WRAP),
       Base64.decode(ivB64, Base64.NO_WRAP),
+      Base64.decode(descriptorB64, Base64.NO_WRAP),
     )
   }
 
-  fun isStored(context: Context): Boolean = loadWrappedKey(context) != null
+  fun isStored(context: Context): Boolean = loadKey(context) != null
 
   /**
    * Clears the persisted wrapped key AND deletes the Keystore key itself,

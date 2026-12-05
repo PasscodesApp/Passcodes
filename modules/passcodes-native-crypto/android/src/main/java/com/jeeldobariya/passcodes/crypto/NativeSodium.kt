@@ -52,4 +52,17 @@ object NativeSodium {
     nonce: ByteArray,
     key: ByteArray,
   ): ByteArray?
+
+  /**
+   * XChaCha20-Poly1305 IETF encrypt. `nonce` MUST be fresh and random for
+   * every call (VaultCipher.encrypt generates it) -- reusing a nonce with
+   * the same key breaks the cipher's security entirely. Associated data is
+   * always empty, same reasoning as the decrypt side. Returns ciphertext
+   * with the 16-byte Poly1305 tag appended, or null on failure.
+   */
+  external fun cryptoAeadXChaCha20Poly1305IetfEncrypt(
+    plaintext: ByteArray,
+    nonce: ByteArray,
+    key: ByteArray,
+  ): ByteArray?
 }

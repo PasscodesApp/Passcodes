@@ -82,6 +82,21 @@ class VaultCipherVectorTest {
   }
 
   @Test
+  fun encrypts_then_decrypts_back_to_the_same_plaintext_with_the_real_native_library() {
+    val key = deriveVectorKey()
+    val header = PayloadFormat.parsePayload(vectorPayload).header
+
+    val encrypted = VaultCipher.encryptString(vectorPlaintext, key, header)
+    // Different ciphertext each time (fresh random nonce)...
+    assertEquals(false, encrypted == vectorPayload)
+    // ...but decrypts back to the exact same plaintext, using the real
+    // libsodium encrypt AND decrypt bindings together (not just decrypt,
+    // which the other tests in this file already cover against a fixed,
+    // externally-produced vector).
+    assertEquals(vectorPlaintext, VaultCipher.decryptToString(encrypted, key))
+  }
+
+  @Test
   fun rejects_a_payload_whose_header_was_tampered_with() {
     val key = deriveVectorKey()
 

@@ -1,3 +1,9 @@
+/** Resolved by unlockVaultKey() — see its doc comment. */
+export interface UnlockedVaultKey {
+  vaultKeyBase64: string;
+  descriptorBase64: string;
+}
+
 export interface PasscodesNativeCryptoModuleInterface {
   /**
    * Confirms the native library loads and libsodium initializes on this
@@ -37,14 +43,40 @@ export interface PasscodesNativeCryptoModuleInterface {
   decrypt(payloadBase64: string, vaultKeyBase64: string): Promise<string>;
 
   /**
+   * Encrypts `plaintextUtf8` into a new Passcodes V2 payload (base64)
+   * given an EXPLICIT 32-byte vault key (base64) and its descriptor — no
+   * Keystore, no storage, no biometric prompt involved. `descriptorBase64`
+   * is `DerivedKey.descriptor` from `features/crypto` and must describe
+   * the same salt/KDF settings `vaultKeyBase64` was derived with.
+   *
+   * Cross-platform test entry point mirroring decrypt(): encrypt here,
+   * decrypt with `features/crypto`'s `open()` (or the reverse), and
+   * confirm the plaintext round-trips.
+   *
+   * Rejects with the same codes as decrypt().
+   */
+  encrypt(
+    plaintextUtf8: string,
+    vaultKeyBase64: string,
+    descriptorBase64: string,
+  ): Promise<string>;
+
+  /**
    * Wraps `vaultKeyBase64` (32 raw bytes, base64) with a biometric-gated
-   * Android Keystore AES-256-GCM key and persists only the wrapped bytes
-   * + IV — never the raw key. Shows a biometric prompt immediately (the
-   * Keystore key requires fresh authentication for every use, including
-   * this one).
+   * Android Keystore AES-256-GCM key and persists the wrapped bytes + IV
+   * + `descriptorBase64` — never the raw key. Shows a biometric prompt
+   * immediately (the Keystore key requires fresh authentication for every
+   * use, including this one).
+   *
+   * Overwrites whatever was previously stored, if anything — there is no
+   * separate "update" call; call this again (e.g. after a master password
+   * change) and the old wrapped key/descriptor are simply replaced.
    *
    * Call this right after the user unlocks with their master password, if
-   * they opt in to biometric Autofill unlock.
+   * they opt in to biometric Autofill unlock. `descriptorBase64` is
+   * `DerivedKey.descriptor` and is what lets `encryptWithStoredKey`/
+   * Autosave later encrypt with the same salt/KDF settings without the RN
+   * side supplying them again.
    *
    * Rejects with: ERR_INVALID_INPUT, ERR_NO_ACTIVITY,
    * ERR_BIOMETRIC_UNAVAILABLE (nothing enrolled), ERR_BIOMETRIC_FAILED
@@ -52,26 +84,37 @@ export interface PasscodesNativeCryptoModuleInterface {
    * key was invalidated — already revoked automatically; just call this
    * again), or ERR_UNEXPECTED.
    */
-  storeVaultKey(vaultKeyBase64: string): Promise<void>;
+  storeVaultKey(vaultKeyBase64: string, descriptorBase64: string): Promise<void>;
 
   /**
    * Shows a biometric prompt and, on success, resolves the raw vault key
-   * (base64) that was previously stored with storeVaultKey().
+   * and its descriptor (both base64) that were previously stored with
+   * storeVaultKey().
    *
-   * For testing / RN-side use only — NOT the production Autofill decrypt
+   * For testing / RN-side use only — NOT the production Autofill/Autosave
    * path, which stays native-to-native and never sends the key over this
    * bridge. Same rejection codes as storeVaultKey(), plus
    * ERR_NO_VAULT_KEY_STORED.
    */
-  unlockVaultKey(): Promise<string>;
+  unlockVaultKey(): Promise<UnlockedVaultKey>;
 
   /**
    * One call exercising the whole chain: biometric unwrap of the stored
    * vault key, then decrypting `payloadBase64` with it. The most direct
-   * way to prove "the Keystore-wrapped key actually decrypts a real
-   * payload" without handling the raw key in JS at all.
+   * way to prove "Autofill's decrypt path actually works on this device"
+   * without handling the raw key in JS at all.
    *
    * Same rejection codes as unlockVaultKey(), plus decrypt()'s codes.
    */
   decryptWithStoredKey(payloadBase64: string): Promise<string>;
+
+  /**
+   * The encrypt counterpart to decryptWithStoredKey(): biometric unwrap of
+   * the stored vault key and descriptor, then encrypting `plaintextUtf8`
+   * with them. Proves "Autosave's encrypt path actually works on this
+   * device" without handling the raw key in JS at all.
+   *
+   * Same rejection codes as unlockVaultKey(), plus encrypt()'s codes.
+   */
+  encryptWithStoredKey(plaintextUtf8: string): Promise<string>;
 }

@@ -130,4 +130,62 @@ Java_com_jeeldobariya_passcodes_crypto_NativeSodium_cryptoAeadXChaCha20Poly1305I
   return out;
 }
 
+// Encrypts one XChaCha20-Poly1305 IETF payload (ciphertext with the 16-byte
+// Poly1305 tag appended). Associated data is always empty, for the same
+// reason as the decrypt side above. `nonce` must be fresh and random for
+// every call -- generated in Kotlin (VaultCipher.encrypt), not here.
+JNIEXPORT jbyteArray JNICALL
+Java_com_jeeldobariya_passcodes_crypto_NativeSodium_cryptoAeadXChaCha20Poly1305IetfEncrypt(
+    JNIEnv *env, jobject /* this */, jbyteArray plaintextBytes,
+    jbyteArray nonceBytes, jbyteArray keyBytes) {
+  jsize nonceLen = env->GetArrayLength(nonceBytes);
+  jsize keyLen = env->GetArrayLength(keyBytes);
+  jsize plaintextLen = env->GetArrayLength(plaintextBytes);
+
+  if (nonceLen != crypto_aead_xchacha20poly1305_ietf_NPUBBYTES ||
+      keyLen != crypto_aead_xchacha20poly1305_ietf_KEYBYTES) {
+    return nullptr;
+  }
+
+  jbyte *plaintext = env->GetByteArrayElements(plaintextBytes, nullptr);
+  jbyte *nonce = env->GetByteArrayElements(nonceBytes, nullptr);
+  jbyte *key = env->GetByteArrayElements(keyBytes, nullptr);
+
+  auto ciphertextLen = static_cast<unsigned long long>(plaintextLen) +
+                        crypto_aead_xchacha20poly1305_ietf_ABYTES;
+  unsigned char *ciphertext =
+      static_cast<unsigned char *>(sodium_malloc(ciphertextLen));
+
+  unsigned long long actualLen = 0;
+  int result = -1;
+  if (ciphertext != nullptr) {
+    result = crypto_aead_xchacha20poly1305_ietf_encrypt(
+        ciphertext, &actualLen,
+        reinterpret_cast<const unsigned char *>(plaintext),
+        static_cast<unsigned long long>(plaintextLen),
+        reinterpret_cast<const unsigned char *>(""), 0 /* empty AD */,
+        nullptr /* nsec */, reinterpret_cast<const unsigned char *>(nonce),
+        reinterpret_cast<const unsigned char *>(key));
+  }
+
+  env->ReleaseByteArrayElements(plaintextBytes, plaintext, JNI_ABORT);
+  env->ReleaseByteArrayElements(nonceBytes, nonce, JNI_ABORT);
+  env->ReleaseByteArrayElements(keyBytes, key, JNI_ABORT);
+
+  jbyteArray out = nullptr;
+  if (result == 0 && ciphertext != nullptr) {
+    out = env->NewByteArray(static_cast<jsize>(actualLen));
+    if (out != nullptr) {
+      env->SetByteArrayRegion(out, 0, static_cast<jsize>(actualLen),
+                               reinterpret_cast<jbyte *>(ciphertext));
+    }
+  }
+
+  if (ciphertext != nullptr) {
+    sodium_free(ciphertext);
+  }
+
+  return out;
+}
+
 } // extern "C"

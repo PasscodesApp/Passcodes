@@ -93,6 +93,38 @@ object PayloadFormat {
     return PayloadHeader(version, kdfId, params, salt)
   }
 
+  /** Inverse of [decodeHeader]. Used by `VaultCipher.encrypt` to build a new payload's header. */
+  fun encodeHeader(header: PayloadHeader): ByteArray {
+    if (header.salt.size != SALT_BYTES) {
+      throw CryptoError.InvalidInput("Salt must be $SALT_BYTES bytes.")
+    }
+    val out = ByteArray(HEADER_BYTES)
+    out[0] = header.version.toByte()
+    out[1] = header.kdfId.toByte()
+    ByteBuffer.wrap(out).order(ByteOrder.BIG_ENDIAN).apply {
+      putInt(2, header.params.opsLimit)
+      putInt(6, header.params.memLimitKiB)
+    }
+    header.salt.copyInto(out, 10)
+    return out
+  }
+
+  /**
+   * Decodes a "descriptor" -- base64 of a bare HEADER_BYTES header, as
+   * produced by `DerivedKey.descriptor`/`readDescriptor()` on the
+   * TypeScript side. This is the non-secret counterpart to the vault key:
+   * callers persist it next to the wrapped key (see VaultKeyManager) so a
+   * new payload can be encrypted with the same salt/KDF settings as the
+   * ones the key was actually derived with.
+   */
+  fun decodeDescriptor(descriptorBase64: String): PayloadHeader {
+    val bytes = strictBase64Decode(descriptorBase64.trim())
+    if (bytes.size != HEADER_BYTES) {
+      throw CryptoError.InvalidInput("Descriptor must decode to exactly $HEADER_BYTES bytes.")
+    }
+    return decodeHeader(bytes)
+  }
+
   /** Decodes base64 text into its header, nonce and ciphertext. Does no cryptography. */
   fun parsePayload(text: String): ParsedPayload {
     val bytes = strictBase64Decode(text.trim())
@@ -141,6 +173,24 @@ object PayloadFormat {
       i += 4
     }
     return out
+  }
+
+  /** Inverse of [strictBase64Decode]. Needed by `VaultCipher.encrypt` to produce a payload string. */
+  fun strictBase64Encode(bytes: ByteArray): String {
+    val out = StringBuilder(((bytes.size + 2) / 3) * 4)
+    var i = 0
+    while (i < bytes.size) {
+      val b0 = bytes[i].toInt() and 0xFF
+      val b1 = if (i + 1 < bytes.size) bytes[i + 1].toInt() and 0xFF else 0
+      val b2 = if (i + 2 < bytes.size) bytes[i + 2].toInt() and 0xFF else 0
+      val n = (b0 shl 16) or (b1 shl 8) or b2
+      out.append(ALPHABET[(n shr 18) and 0x3F])
+      out.append(ALPHABET[(n shr 12) and 0x3F])
+      out.append(if (i + 1 < bytes.size) ALPHABET[(n shr 6) and 0x3F] else '=')
+      out.append(if (i + 2 < bytes.size) ALPHABET[n and 0x3F] else '=')
+      i += 3
+    }
+    return out.toString()
   }
 
   fun bytesEqual(a: ByteArray, b: ByteArray): Boolean {
