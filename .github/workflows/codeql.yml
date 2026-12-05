@@ -65,6 +65,11 @@ jobs:
             kotlin:
               - 'modules/**'
               - 'plugins/**'
+              - 'app.config.ts'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'scripts/disable-logbox-webview-debugging.cjs'
+              - '.github/workflows/codeql.yml'
 
       - name: Setup Node
         if: steps.changes.outputs.kotlin == 'true'
