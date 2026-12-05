@@ -11,6 +11,7 @@ import expoScreenOrientationPlugin from "expo-screen-orientation/plugin";
 import splashScreenPlugin from "expo-splash-screen/plugin";
 import sqlitePlugin from "expo-sqlite/plugin";
 import statusBarPlugin from "expo-status-bar/plugin";
+import withLibsodiumPackagingPlugin from "./plugins/withLibsodiumPackaging/plugin";
 import withProtectUserDataPlugin from "./plugins/withProtectUserData/plugin";
 
 const ENV_APP_VARIANT = process.env["APP_VARIANT"];
@@ -254,6 +255,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
     "@react-native-vector-icons/fontawesome6",
     ["react-native-libsodium", {}],
+    withLibsodiumPackagingPlugin(),
   ],
 
   experiments: {
