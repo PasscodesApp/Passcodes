@@ -71,7 +71,10 @@ android {
   // `expo prebuild`, so this is also mirrored there by the
   // withLibsodiumPackaging config plugin (see plugins/withLibsodiumPackaging).
   packagingOptions {
-    pickFirst 'lib/*/libsodium.so'
+    pickFirsts += [
+      'lib/*/libsodium.so',
+      'lib/*/libc++_shared.so'
+    ]
   }
 
   lintOptions {

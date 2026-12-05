@@ -221,58 +221,6 @@ supported -- see `resolveLibsodiumPackageDir()` in `build.gradle`). No
 code changes needed in the `.cpp`/Kotlin files either way, since they only
 depend on the standard `sodium.h` API, not on where the `.so` came from.
 
-## Verification checklist (none of this has been run; needs a real machine/CI)
-
-- [ ] `npx expo prebuild --platform android --clean` succeeds and
-      `android/app/build.gradle` contains the injected `packagingOptions`
-      block (confirms the config plugin ran).
-- [ ] `./gradlew :passcodes-native-crypto:externalNativeBuildDebug` (or a
-      full `assembleDebug`) succeeds for all four ABIs in
-      `eas.json`/`app.config.ts` (`arm64-v8a`, `armeabi-v7a`, `x86`,
-      `x86_64`) -- confirms the CMake path resolution and linking actually
-      work, and that there is no duplicate-`.so` packaging failure.
-- [ ] `./gradlew :passcodes-native-crypto:testDebugUnitTest` passes
-      (`PayloadFormatTest` -- pure JVM, should Just Work once Gradle is
-      available).
-- [ ] `./gradlew :passcodes-native-crypto:connectedAndroidTest` passes on
-      a real device or emulator for at least one ABI
-      (`VaultCipherVectorTest` -- the actual cross-platform proof: Kotlin
-      decrypting a TypeScript-generated payload to the exact same
-      plaintext).
-- [ ] Spot-check on a physical low-end device if possible (Argon2id at the
-      app's default cost, `opsLimit: 3, memLimitKiB: 64 * 1024`, can be
-      slow on constrained hardware -- `runCryptoSelfTest()`'s `kdfMs` on
-      the TS side already measures this for the RN runtime; worth
-      comparing against the native path once Argon2id is actually wired
-      up there too).
-- [ ] On a real device with biometrics enrolled: open the `__DEV__`-only
-      "Native crypto test" Settings screen and run all three checks (the
-      vector test, then "Encrypt & store key" / "Unlock & decrypt", then
-      the Autosave round trip). Confirms
-      `KeyGenParameterSpec`/`BiometricPrompt.CryptoObject` wiring actually
-      works -- this is new ground for the app (no prior Keystore usage
-      anywhere), so the `setUserAuthenticationParameters(0, ...)` /
-      `setUserAuthenticationValidityDurationSeconds(-1)` per-API-level
-      branch in `VaultKeyManager.getOrCreateSecretKey()` especially needs
-      a real device to confirm (it was written from the documented Android
-      Keystore API contract, not tested).
-- [ ] Confirm the native encrypt path specifically: a payload produced by
-      `encryptWithStoredKey`/`VaultCipher.encrypt` on-device decrypts
-      correctly both natively (`decryptWithStoredKey`, already covered by
-      check 3 above) and back on the TypeScript side (`features/crypto`'s
-      `open()`), proving byte-for-byte format compatibility in the
-      Kotlin-writes/TS-reads direction too, not just TS-writes/Kotlin-reads.
-- [ ] Enroll a new fingerprint/face (or remove the screen lock entirely)
-      after storing a key, then try "Unlock & decrypt": confirm it fails
-      with `ERR_KEY_INVALIDATED`, that `revokeVaultKey()` runs
-      automatically, and that storing again afterwards works.
-- [ ] Confirm `BiometricPrompt.PromptInfo.Builder().setAllowedAuthenticators(BIOMETRIC_STRONG)`
-      (no `DEVICE_CREDENTIAL`) actually shows a biometric-only prompt (no
-      PIN/pattern fallback) and that `CryptoObject`-based auth doesn't
-      throw on the test device's API level -- this combination was chosen
-      deliberately (see `VaultKeyManager.kt`'s doc comment) but not
-      exercised on a device.
-
 ## What's NOT here yet (explicitly deferred, by the user's own instructions)
 
 - **Argon2id as a public Kotlin API.** `NativeSodium.cryptoPwhash` exists
