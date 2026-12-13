@@ -25,7 +25,7 @@ file disagree, **the code wins**: fix this file in the same PR.
 | | |
 |---|---|
 | What it is | Open-source, local-first password manager. No cloud, no accounts. |
-| Status | BETA. **Data is stored unencrypted** (see README warning). Encryption is planned, not implemented. |
+| Status | BETA. Field-level encryption (username/password/notes) is implemented and **off by default**; see 7.11. Domain, URL, application IDs and categories are never encrypted. The Android Autofill native path does not support encryption yet (see 10 and 12). |
 | Version | `src/config.ts` -> `VERSION` / `BUILD_VERSION` (`v4.0.1 - STABLE RC.3`), `BUILD_ANDROID_VERSIONCODE` (`11`) |
 | Platforms | Android is primary (the Kotlin autofill and database modules are Android-only). iOS is configured in `app.config.ts`. Web is only scaffolded (see 12). |
 | Package id | `com.jeeldobariya.passcodes` (+ `.dev` / `.preview` suffix for non-production variants) |
@@ -200,6 +200,9 @@ so only the affected components re-render:
 | `feat_screenshot_prevention_isEnabled` | Block screen capture while a password is revealed | `true` |
 | `feat_home_layout` | `grouped` / `folders` | `grouped` |
 | `feat_favicon_provider` | `google` / `duckduckgo` / `faviconim` / `off` | `google` |
+| `feat_enc_isEncryptionEnabled` | Whether field-level encryption (vault) is on | `false` |
+| `feat_enc_descriptor` | Public (non-secret) KDF descriptor for the derived vault key; unset when encryption is off | - |
+| `feat_enc_checksum` | Ciphertext of a fixed marker string, used to detect a wrong master password before touching real rows; unset when encryption is off | - |
 | `favicon_meta_<host>` | favicon cache metadata `{at, ok, provider}` | - |
 | `room_expo_migration_complete_v1` | state of the old-Room-database migration | - |
 
@@ -254,6 +257,15 @@ Pattern to preserve: format, analysis and service modules import **no React Nati
 ### 7.10 Safe area
 Every screen should render inside `components/Screen.tsx`, which reads `libs/safe_area.ts`. Change numbers there, not per screen. (A few older screens still use `SafeAreaView` directly.)
 
+### 7.11 Encryption at rest (vault)
+`src/features/settings-store/` (generic kv-store helpers + the concrete `feat_enc_*` settings, see 6.5) and `src/features/vault/` (the master-password session). Optional, off by default; the user turns it on from `(settings)/encryption-settings.tsx` ("Encrypt my data" switch + master password + "Apply settings").
+
+- Only `username`, `password` and `notes` are ever encrypted (`features/vault/cipher.ts`); `domain`, `url`, `applicationIds` and `categoryId` are always left as-is so search and Autofill matching on them keeps working.
+- The derived key (`features/crypto`'s `DerivedKey`) lives **only in memory** for the current process, in `features/vault/sessionController.ts`. It is never persisted and never wrapped with the native Android Keystore module (`modules/passcodes-native-crypto`, merged separately) -- that integration is a deferred follow-up (NEXT.md), not done here. Every fresh app launch, if encryption is on, `src/app/_layout.tsx` shows `VaultUnlockScreen` (parallel to the biometric `LockScreen`) until the master password is re-entered.
+- There is no "is this row encrypted" column. Encryption state is a single global flag (`feat_enc_isEncryptionEnabled`). Turning it on/off calls `PasswordRepository.reencryptAll`, which reads every row and rewrites `username`/`password`/`notes` in **one** database transaction -- either every row ends up in the new state, or (on any error) none do. The `feat_enc_*` settings are only updated after that transaction has already succeeded, so settings and data can never disagree, even if the app is killed mid-migration.
+- `PasswordRepository`'s own async methods (`getAll`, `getAllForBackup`, `getById`, `create`, `update`, `importMany`) all go through the cipher helpers, so import, export, backup and duplicate detection (which only ever call those methods) get correct plaintext/ciphertext handling automatically. The two call sites that subscribe directly to a Drizzle query builder via `useLiveQuery` (`libs/category_groups.ts`, `(password-manager)/category-passwords.tsx`) bypass those methods and decrypt explicitly instead.
+- **Known gap, disclosed in the Encryption screen's own copy:** the Android Autofill native path (`modules/passcodes-autofill-service`, `modules/passcodes-native-database-service`) reads/writes the `passwords` table directly in Kotlin and has no crypto layer (10, 12). While encryption is on, any row Autofill touches is shown/stored as ciphertext, not decrypted. Wiring Autofill into the vault is out of scope here and tracked in NEXT.md.
+
 ## 8. Code conventions
 
 - **Imports**: use the `@/` alias for anything under `src/`. Relative paths only inside a feature folder.
@@ -287,7 +299,7 @@ Defined in `src/db/schema.ts` (Drizzle). Timestamps = epoch seconds.
 | `id` | integer PK autoincrement | |
 | `domain` | text NOT NULL | display name / site (matched case-insensitively on import) |
 | `username` | text NOT NULL | |
-| `password` | text NOT NULL | **plaintext today** |
+| `password` | text NOT NULL | plaintext, or ciphertext when the vault's encryption flag is on (7.11); the column itself can't tell which, that's a global setting |
 | `notes`, `url` | text NULL | |
 | `created_at`, `updated_at` | integer NOT NULL | default now |
 | `deleted_at` | integer NULL | `NULL` = active, set = in Recently deleted (soft delete) |
@@ -314,7 +326,7 @@ Both modules ship `*.web.ts` stubs so the JS side can import them on web.
 Native rules for agents:
 - A Kotlin change cannot be verified in Expo Go or by `tsc`; say clearly in the PR what was and was not run on a device.
 - Keep personal-detail classes redacted in logs (`<redacted>`); do not add `Log` calls that can print form content.
-- Passwords are read/written exactly as stored (no crypto layer yet). The single place to add encryption for personal details is `AutofillInformationStore.encode/decode`.
+- Passwords are read/written exactly as stored -- **no crypto layer in the native path**. Since 7.11, the JS side can store `username`/`password`/`notes` encrypted when the user turns the vault on; this native path does not know about that and will show/save that ciphertext as if it were the real value. This is a disclosed, not-yet-fixed gap (12), not something to "fix" by guessing at the cipher here -- wiring Autofill into the vault needs its own PR. The single place to add encryption for personal details (a separate, still-unencrypted store) is `AutofillInformationStore.encode/decode`.
 
 ## 11. How to... (recipes)
 
@@ -341,7 +353,7 @@ Call `confirmIdentity("<reason>")` and treat anything other than `isAuthenticate
 
 Do not "fix" these silently; raise them or fix them deliberately in a dedicated PR.
 
-1. **No encryption yet** for the DB or autofill personal details. `allowBackup` is forced off until it exists. Exported/backup files can be encrypted: see the `.passcodes` format (`features/crypto`, `features/import-export`).
+1. **Encryption is optional and JS-only.** Field-level encryption of `username`/`password`/`notes` exists (7.11) but is off by default and only covers rows reached through `PasswordRepository`. The Android Autofill native path (`modules/passcodes-autofill-service`, `modules/passcodes-native-database-service`) and autofill personal details have no crypto layer at all and are unaffected by the vault setting -- turning encryption on does not protect data Autofill touches. `allowBackup` is still forced off. Exported/backup files can be encrypted separately: see the `.passcodes` format (`features/crypto`, `features/import-export`).
 3. **Delete category with "Delete passwords too"**: the confirmation says "permanently ... can't be undone", but `CategoryRepository.delete(id, "delete")` only **soft-deletes** the passwords (they appear in Recently deleted, category cleared). Text and behavior disagree.
 4. **Legacy recovery screens can duplicate rows.** "Clear Previous Result (Unsafe)" on the GetBack screen resets the Room-migration marker and re-running inserts the old rows again; the Data Recovery screen (`test2.db`) has no marker at all and copies its rows every time it opens. Neither de-duplicates.
 5. `categories` has a TODO for soft delete (`deleted_at`); category delete is permanent today.

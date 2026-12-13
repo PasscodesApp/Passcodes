@@ -3,6 +3,7 @@ import {
   usePasswordRepository,
 } from "@/contexts/RepositoryContext";
 import type { passwords } from "@/db/schema";
+import { decryptPasswordRow } from "@/features/vault/cipher";
 import { sortPasswords, type PasswordSortMode } from "@/libs/password_sort";
 import { UNCATEGORIZED_LABEL } from "@/repositories/CategoryRepository";
 import { useLiveQuery } from "drizzle-orm/expo-sqlite";
@@ -46,9 +47,17 @@ export function useCategoryGroups(
   const passwordRepository = usePasswordRepository();
   const categoryRepository = useCategoryRepository();
 
-  const { data: passwordList = [] } = useLiveQuery(
+  // `useLiveQuery` subscribes straight to the Drizzle query builder, so it
+  // bypasses `PasswordRepository`'s own async methods (and the decryption
+  // they do) entirely -- decrypt here instead.
+  const { data: rawPasswordList = [] } = useLiveQuery(
     passwordRepository.observeAll(),
     [refreshKey],
+  );
+
+  const passwordList = useMemo(
+    () => rawPasswordList.map(decryptPasswordRow),
+    [rawPasswordList],
   );
 
   const { data: categoryList = [] } = useLiveQuery(

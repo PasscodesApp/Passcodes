@@ -10,7 +10,10 @@ Conventions: "active" password = `deleted_at IS NULL`. "Uncategorized" =
 `category_id IS NULL`. Timestamps are Unix epoch seconds (UTC).
 
 > **Status warning (applies to everything):** passwords are stored and exported
-> **unencrypted**. Encryption is planned, not implemented (see README).
+> **unencrypted by default**. An optional field-level encryption setting exists
+> (BR-SEC-13..17) but is off until the user turns it on, and it does not cover
+> the Android Autofill native path. Exported/backup files have their own,
+> separate encryption option (see BR-ENC-01..05).
 
 ---
 
@@ -22,6 +25,7 @@ Conventions: "active" password = `deleted_at IS NULL`. "Uncategorized" =
 | BR-PW-02 | A password created in the app gets `source = APPLICATION`. Imports use `IMPORTED`, autofill saves use `AUTOFILL`; migrated legacy rows have no source. | `PasswordRepository.create / importMany`, `PasswordsSchema.kt`, `db/schema.ts` |
 | BR-PW-03 | The Add form preselects the category the user was viewing. When opened from inside a folder the category is **locked** to that folder (field hidden). A missing/invalid category param means Uncategorized. | `save-password.tsx`, `components/AddPasswordFab.tsx` |
 | BR-PW-04 | Only these fields can be edited: domain, username, password, notes, url, application IDs, category. Anything else passed to `update` is dropped; `updated_at` is set by the database layer. Only **active** rows can be updated. | `repositories/passwordChanges.ts`, `PasswordRepository.update` |
+| BR-PW-10 | `username`, `password` and `notes` are encrypted at rest when the user has turned on field-level encryption (BR-SEC-13..17); otherwise they are plaintext. Every repository method returns them already decrypted, so the rest of the app (including this rule's own BR-PW-07 search) never deals with ciphertext directly. | `features/vault/cipher.ts`, `PasswordRepository` |
 | BR-PW-05 | Details screen is read-only until the user enters edit mode. While editing, pressing cancel or going back **discards** the changes, reloads the stored values and stays on the screen (the back action is intercepted). Saving writes the edit and returns to read-only mode. | `password-details.tsx` |
 | BR-PW-06 | Deleting is a **soft delete** (`deleted_at = now`). Deleted passwords disappear from the list, counts, search, details lookup, export, duplicate analysis and autofill. | `PasswordRepository.delete / deleteMany / observeAll / getById` |
 | BR-PW-07 | Search is a case-insensitive substring match (after trimming) on domain, username, url, notes, application IDs and category name (or "Uncategorized"). While searching, matching sections are force-expanded, empty categories are hidden and the folder grid is replaced by the match list. | `libs/category_groups.ts`, `(password-manager)/index.tsx` |
@@ -74,6 +78,11 @@ Conventions: "active" password = `deleted_at IS NULL`. "Uncategorized" =
 | BR-SEC-10 | Exported files are **not encrypted**; the export screen says so and tells the user to keep the file safe. | `ExportScreenContent.tsx`, `TRANSFER_FORMAT_OPTIONS` |
 | BR-SEC-11 | Plaintext import data (the parsed file and plan) lives **in memory only** and is discarded when the review screen is left. The picked file is copied to cache, read, and the copy deleted. | `features/import-export/importSession.ts`, `ImportReviewScreenContent.tsx`, `files.ts` |
 | BR-SEC-12 | Generated passwords use a cryptographically secure random source. | `features/password-generator/utils.ts` |
+| BR-SEC-13 | Field-level encryption is **off by default**, a single global setting (not per-row). When on, only `username`, `password` and `notes` are encrypted; `domain`, `url`, `application_ids` and `category_id` are never touched, so search (BR-PW-07) and Autofill matching on them keep working. | `features/settings-store/encryptionSettings.ts`, `features/vault/cipher.ts` |
+| BR-SEC-14 | Turning encryption on or off re-encrypts/decrypts **every** password (active and soft-deleted) in **one** database transaction: either all rows end up in the new state or, on any error, none do. The persisted setting only changes after that transaction has already succeeded, so the setting and the data can never disagree, even if the app is killed mid-migration. | `PasswordRepository.reencryptAll`, `features/vault/migration.ts` |
+| BR-SEC-15 | The derived master key lives **only in memory** for the current app process; it is never persisted. Each fresh launch, if encryption is on, the app shows an unlock screen asking for the master password again before any other screen is reachable. A wrong password is detected immediately (an encrypted checksum marker, decrypted and compared) without touching any real row. There is no password recovery: a forgotten master password makes the encrypted data permanently unreadable. | `features/vault/sessionController.ts`, `features/vault/vault.ts`, `app/_layout.tsx` |
+| BR-SEC-16 | `PasswordRepository`'s own read/write methods (`getAll`, `getAllForBackup`, `getById`, `create`, `update`, `importMany`) transparently encrypt on write and decrypt on read, so import, export, backup and duplicate-detection (which only ever go through those methods) work correctly without changes of their own. The two screens that subscribe directly to a live database query instead of calling those methods decrypt explicitly. | `repositories/PasswordRepository.ts`, `libs/category_groups.ts`, `(password-manager)/category-passwords.tsx` |
+| BR-SEC-17 | The Android Autofill native path (BR-AF, section 9) reads and writes the `passwords` table directly and has **no crypto layer**; it is unaffected by this setting and will show/store ciphertext as-is when encryption is on. The Encryption settings screen discloses this. | `modules/passcodes-autofill-service`, `modules/passcodes-native-database-service` |
 
 ## 5. Import
 
@@ -165,6 +174,7 @@ Settings are shared by the native service, the native settings screen and the Re
 | BR-AF-07 | **Save**: after a login form is submitted the user is offered "Save password?". A blank password is not saved. The save runs to completion even if the service is torn down (a typed password must not be lost). | `onSaveRequest` |
 | BR-AF-08 | Save upserts by **(normalized domain, username)** among non-deleted rows (newest-updated wins if duplicates exist). *Existing*: updates password, notes (autofill marker replaced, not stacked), merged application IDs and `updated_at`; an existing non-blank URL is never overwritten. *New*: `source = AUTOFILL`, note "saved using autofill; needs user review.", URL = form URL or `https://local.<domain>`. | `PasswordWriter.kt` |
 | BR-AF-09 | Web form: `domain` = web domain, no application ID added. Native app form: `domain` = the app's label (fallback package name) and the package name is appended to `application_ids` (de-duplicated). A typed new-password field is preferred over the password field. | `handleSaveRequest` |
+| BR-AF-10 | Autofill reads and writes `username`/`password`/`notes` **exactly as stored in the column**, with no awareness of the field-level encryption setting (BR-SEC-13..17): if that setting is on, suggestions show ciphertext instead of the real value, and a save made through Autofill writes plaintext into what the rest of the app expects to be ciphertext (corrupting that row for the app, though it stays intact for Autofill itself, which never decrypts). Disclosed to the user in the Encryption settings screen; not yet fixed. | `PasscodesDatabase.filterPasswords / savePassword`, `PasswordWriter.kt` |
 
 ### Personal details autofill
 
@@ -197,4 +207,4 @@ Settings are shared by the native service, the native settings screen and the Re
 
 ## 12. Not implemented yet (do not assume it exists)
 
-Encryption of the database (the encrypted backup file exists, see BR-ENC); update checker; backup manager; secure files; other secret/non-secret info stores; key manager; translations; theme customization; supported web target; soft delete for categories; auto-purge of Recently deleted.
+Encryption of the database integrated into Autofill's native path (field-level DB encryption itself exists, off by default, see BR-SEC-13..17; the encrypted backup file also exists, see BR-ENC); wrapping the vault master key with the Android Keystore/biometrics so it survives a restart without re-typing it (the native module for this exists, see BR-ENC-05, but isn't wired into the vault); update checker; backup manager; secure files; other secret/non-secret info stores; key manager; translations; theme customization; supported web target; soft delete for categories; auto-purge of Recently deleted.

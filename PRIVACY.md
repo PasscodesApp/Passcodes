@@ -11,9 +11,12 @@
 > the project. If something here is unclear or looks wrong, please tell us (see
 > Contact).
 
-> **Important.** Passcodes is a beta, open-source project. Your data is **not
-> encrypted yet**. Encryption is planned. Until it is available, please do not
-> rely on Passcodes as the only place your important passwords are kept.
+> **Important.** Passcodes is a beta, open-source project. By default, your
+> data is **not encrypted**. An optional encryption setting is available (see
+> Security, below) to encrypt your usernames, passwords and notes with a
+> master password you choose, but it is off by default and Android Autofill
+> does not support it yet. Until encryption covers the whole app, please do
+> not rely on Passcodes as the only place your important passwords are kept.
 
 ## Our approach
 
@@ -77,13 +80,28 @@ own policies.
 
 We take reasonable steps to protect your information, including an optional
 app lock using your device's biometrics or screen lock, protection against
-screenshots in sensitive screens, confirmation before exporting your data, and
-turning off device backups of the app's data.
+screenshots in sensitive screens, confirmation before exporting your data,
+turning off device backups of the app's data, and an optional encryption
+setting (Settings -> Encryption) that encrypts your saved usernames,
+passwords and notes with a master password you choose. Site/app names, web
+addresses, application IDs and folders are not encrypted, so search keeps
+working. This setting is off by default. If you turn it on:
 
-No method of storage is completely secure. Because Passcodes does not encrypt
-your data yet, the security of your information also depends on your device:
-keep a screen lock enabled, keep your system up to date, and keep control of
-your phone. If you find a security problem, please report it privately as
+- The master password is not stored anywhere, and there is no way for us to
+  recover it. If you forget it, the encrypted information cannot be read back
+  - not by you, and not by us.
+- You will need to enter the master password again each time you restart the
+  app.
+- Android Autofill does not support this setting yet: while it is on, saving
+  or viewing a login through Autofill (outside the app itself) does not
+  decrypt or encrypt that information correctly. Use the app directly for
+  those fields until this is addressed.
+
+No method of storage is completely secure, and this setting does not protect
+information outside the app (such as what Autofill stores on your device
+today). The security of your information also depends on your device: keep a
+screen lock enabled, keep your system up to date, and keep control of your
+phone. If you find a security problem, please report it privately as
 described in [`SECURITY.md`](./SECURITY.md).
 
 ## Data retention and deletion

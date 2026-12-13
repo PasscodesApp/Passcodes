@@ -1,5 +1,14 @@
 import type { DrizzleDatabase } from "@/db/provider";
 import { passwords } from "@/db/schema";
+// Imports the pure cipher submodule directly, not the `@/features/vault`
+// barrel: that barrel also exports a React component (VaultUnlockScreen)
+// and this repository should stay free of UI/React imports.
+import {
+  decryptPasswordRow,
+  encryptNewPasswordFields,
+  encryptPasswordFields,
+  encryptPasswordFieldsPatch,
+} from "@/features/vault/cipher";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { CURRENT_TIMESTAMP_SQL } from "@/libs/timestamp_unixepoch_utils";
@@ -133,8 +142,10 @@ export class PasswordRepository {
       .where(isNull(passwords.deletedAt));
   }
 
+  /** Same rows as {@link observeAll}, decrypted (see the file doc comment at the top of the encryption helpers). */
   async getAll() {
-    return this.observeAll();
+    const rows = await this.observeAll();
+    return rows.map(decryptPasswordRow);
   }
 
   /**
@@ -142,7 +153,8 @@ export class PasswordRepository {
    * Passcodes backup so a restore reproduces the exact state of the app.
    */
   async getAllForBackup() {
-    return this.db.select().from(passwords).orderBy(passwords.id);
+    const rows = await this.db.select().from(passwords).orderBy(passwords.id);
+    return rows.map(decryptPasswordRow);
   }
 
   /** Total number of active passwords. */
@@ -165,16 +177,16 @@ export class PasswordRepository {
       .from(passwords)
       .where(and(eq(passwords.id, id), isNull(passwords.deletedAt)));
 
-    return password;
+    return password ? decryptPasswordRow(password) : password;
   }
 
   async create(data: CreatePasswordInput) {
     const [createdPassword] = await this.db
       .insert(passwords)
-      .values({ source: "APPLICATION", ...data })
+      .values({ source: "APPLICATION", ...data, ...encryptNewPasswordFields(data) })
       .returning();
 
-    return createdPassword;
+    return createdPassword ? decryptPasswordRow(createdPassword) : createdPassword;
   }
 
   /**
@@ -189,19 +201,22 @@ export class PasswordRepository {
 
     const toValues = (
       row: ImportPasswordRow,
-    ): typeof passwords.$inferInsert => ({
-      domain: row.domain,
-      username: row.username,
-      password: row.password,
-      notes: row.notes,
-      url: row.url,
-      applicationIds: row.applicationIds,
-      categoryId: row.categoryId,
-      createdAt: row.createdAt ?? undefined,
-      updatedAt: row.updatedAt ?? undefined,
-      deletedAt: row.deletedAt ?? undefined,
-      source: row.source ?? "IMPORTED",
-    });
+    ): typeof passwords.$inferInsert => {
+      const encrypted = encryptPasswordFields(row);
+      return {
+        domain: row.domain,
+        username: encrypted.username,
+        password: encrypted.password,
+        notes: encrypted.notes,
+        url: row.url,
+        applicationIds: row.applicationIds,
+        categoryId: row.categoryId,
+        createdAt: row.createdAt ?? undefined,
+        updatedAt: row.updatedAt ?? undefined,
+        deletedAt: row.deletedAt ?? undefined,
+        source: row.source ?? "IMPORTED",
+      };
+    };
 
     for (let start = 0; start < rows.length; start += IMPORT_CHUNK_SIZE) {
       const slice = rows.slice(start, start + IMPORT_CHUNK_SIZE);
@@ -238,6 +253,8 @@ export class PasswordRepository {
    * Updates active passwords only.
    */
   async update(id: number, data: UpdatePasswordInput) {
+    const patch = pickEditablePasswordFields(data);
+
     const [updatedPassword] = await this.db
       .update(passwords)
       // TODO:
@@ -245,11 +262,11 @@ export class PasswordRepository {
       // editable fields are passed on: callers may hand over more (e.g. the
       // form state with its formatted "Updated" text), and that must never be
       // written into a column.
-      .set(pickEditablePasswordFields(data))
+      .set({ ...patch, ...encryptPasswordFieldsPatch(patch) })
       .where(and(eq(passwords.id, id), isNull(passwords.deletedAt)))
       .returning();
 
-    return updatedPassword;
+    return updatedPassword ? decryptPasswordRow(updatedPassword) : updatedPassword;
   }
 
   /**
@@ -376,5 +393,57 @@ export class PasswordRepository {
   /** PERMANENTLY removes everything in "Recently deleted". */
   async permanentlyDeleteAllDeleted() {
     await this.db.delete(passwords).where(isNotNull(passwords.deletedAt));
+  }
+
+  /**
+   * Rewrites `username`/`password`/`notes` for EVERY row (active and
+   * soft-deleted alike) using `transform`, in one atomic transaction: either
+   * every row ends up in the new state or, on any error, none do. Used by
+   * the vault's "Apply settings" migration to switch the whole table between
+   * plaintext and encrypted at rest.
+   *
+   * Deliberately cipher-unaware: `transform` is handed the raw column values
+   * (not run through {@link decryptPasswordRow}, to avoid double-transforming
+   * them) and must return the raw values to write back.
+   *
+   * Returns the number of rows rewritten.
+   */
+  async reencryptAll(
+    transform: (row: {
+      id: number;
+      username: string;
+      password: string;
+      notes: string | null;
+    }) => { username: string; password: string; notes: string | null },
+  ): Promise<number> {
+    const rows = await this.db
+      .select({
+        id: passwords.id,
+        username: passwords.username,
+        password: passwords.password,
+        notes: passwords.notes,
+      })
+      .from(passwords)
+      .orderBy(passwords.id);
+
+    if (rows.length === 0) {
+      return 0;
+    }
+
+    this.db.transaction((tx) => {
+      for (const row of rows) {
+        const next = transform(row);
+        tx.update(passwords)
+          .set({
+            username: next.username,
+            password: next.password,
+            notes: next.notes,
+          })
+          .where(eq(passwords.id, row.id))
+          .run();
+      }
+    });
+
+    return rows.length;
   }
 }

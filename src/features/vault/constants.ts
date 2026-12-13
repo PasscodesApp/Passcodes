@@ -1,0 +1,13 @@
+/** Minimum length for the master password, same reasoning as the encrypted backup's (`MIN_BACKUP_PASSWORD_LENGTH`): short enough to remember, long enough that an offline attack on a stolen device isn't trivial. */
+export const MIN_MASTER_PASSWORD_LENGTH = 8;
+
+/**
+ * Fixed plaintext encrypted with the vault key and stored (as ciphertext)
+ * in settings-store. Decrypting it back to this exact string with a
+ * freshly-typed password proves the password is right -- or wrong --
+ * before anything real (an actual password/note) is touched. Same idea
+ * as `features/import-export/formats/passcodesEncrypted.ts`'s
+ * `ENCRYPTION_CHECKSUM_TEXT`, kept as its own constant so the two
+ * features don't depend on each other over an implementation detail.
+ */
+export const VAULT_CHECKSUM_TEXT = "passcodes-vault-checksum-v1";
