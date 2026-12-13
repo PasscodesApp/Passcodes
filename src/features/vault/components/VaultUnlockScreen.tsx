@@ -47,7 +47,7 @@ export default function VaultUnlockScreen({
         onChangeText={setPassword}
         autoFocus
         error={!!error}
-        supportingText={error ?? undefined}
+        {...(error ? { supportingText: error } : {})}
         onSubmitEditing={() => onUnlock(password)}
         screenCaptureKey="vault-unlock-password"
       />
@@ -65,8 +65,8 @@ export default function VaultUnlockScreen({
         variant="bodySmall"
         style={{ textAlign: "center" }}
       >
-        There's no password recovery. If you forgot it, this data can't be
-        decrypted.
+        There&apos;s no password recovery. If you forgot it, this data
+        can&apos;t be decrypted.
       </Text>
     </Screen>
   );

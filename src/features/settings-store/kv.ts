@@ -17,11 +17,17 @@
  * with an in-memory fake if that's ever wanted.
  */
 
-/** The slice of `expo-sqlite/kv-store`'s API every setting here needs. */
+/**
+ * The slice of `expo-sqlite/kv-store`'s API every setting here needs.
+ * `removeItemAsync`'s return value is always discarded (fire-and-forget,
+ * same as `setItemAsync`), so it's typed loosely enough to accept
+ * `expo-sqlite/kv-store`'s actual `Promise<boolean>` without re-exporting
+ * that detail.
+ */
 export interface Storage {
   getItemSync(key: string): string | null;
   setItemAsync(key: string, value: string): Promise<void>;
-  removeItemAsync(key: string): Promise<void>;
+  removeItemAsync(key: string): Promise<unknown>;
 }
 
 export interface Setting<T> {

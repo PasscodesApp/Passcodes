@@ -117,7 +117,7 @@ export default function EncryptionSettingsScreen() {
           style={{ color: theme.colors.onSurfaceVariant }}
         >
           When on, your usernames, passwords and notes are encrypted with a
-          master password before they're stored. Domain, URL, application
+          master password before they&apos;re stored. Domain, URL, application
           IDs and folders stay as they are, so search keeps working.
         </Text>
 
@@ -154,9 +154,10 @@ export default function EncryptionSettingsScreen() {
                 variant="bodySmall"
                 style={{ color: theme.colors.onSurfaceVariant }}
               >
-                There's no password recovery. If you forget this password,
-                your usernames, passwords and notes can't be decrypted --
-                ever. You'll need to re-enter it every time you open the app.
+                There&apos;s no password recovery. If you forget this
+                password, your usernames, passwords and notes can&apos;t be
+                decrypted -- ever. You&apos;ll need to re-enter it every time
+                you open the app.
               </Text>
 
               <SecureTextField
@@ -177,7 +178,7 @@ export default function EncryptionSettingsScreen() {
                   setError("");
                 }}
                 error={!!error}
-                supportingText={error || undefined}
+                {...(error ? { supportingText: error } : {})}
                 onSubmitEditing={handleApply}
                 screenCaptureKey="encryption-settings-confirm"
               />
@@ -205,7 +206,7 @@ export default function EncryptionSettingsScreen() {
                   setError("");
                 }}
                 error={!!error}
-                supportingText={error || undefined}
+                {...(error ? { supportingText: error } : {})}
                 onSubmitEditing={handleApply}
                 autoFocus
                 screenCaptureKey="encryption-settings-disable-password"
@@ -237,8 +238,8 @@ export default function EncryptionSettingsScreen() {
               variant="bodySmall"
               style={{ color: theme.colors.onSurfaceVariant, flex: 1 }}
             >
-              Autofill doesn't support encryption yet. While it's on, any
-              password you save or view through Android Autofill (outside
+              Autofill doesn&apos;t support encryption yet. While it&apos;s on,
+              any password you save or view through Android Autofill (outside
               this app) will show or store encrypted text as-is, not your
               real username, password or note. Use the app itself for those
               fields until Autofill is updated.
