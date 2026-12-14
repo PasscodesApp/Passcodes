@@ -3,6 +3,7 @@ import ScreenHeading from "@/components/ScreenHeading";
 import SecureTextField from "@/components/SecureTextField";
 import Text from "@/components/Text";
 import { useState } from "react";
+import { View } from "react-native";
 import { Button } from "react-native-paper";
 
 interface VaultUnlockScreenProps {
@@ -34,40 +35,39 @@ export default function VaultUnlockScreen({
         paddingHorizontal: 24,
       }}
     >
-      <ScreenHeading title="Unlock your vault" style={{ marginBlock: 12 }} />
+      <View style={{ gap: 24 }}>
+        <ScreenHeading title="Unlock your vault" style={{ marginBlock: 12 }} />
 
-      <Text style={{ textAlign: "center" }}>
-        Your passwords, usernames and notes are encrypted. Enter your master
-        password to unlock them for this session.
-      </Text>
+        <Text style={{ textAlign: "center" }}>
+          Your passwords, usernames and notes are encrypted. Enter your master
+          password to unlock them for this session.
+        </Text>
 
-      <SecureTextField
-        label="Master password"
-        value={password}
-        onChangeText={setPassword}
-        autoFocus
-        error={!!error}
-        {...(error ? { supportingText: error } : {})}
-        onSubmitEditing={() => onUnlock(password)}
-        screenCaptureKey="vault-unlock-password"
-      />
+        <SecureTextField
+          label="Master password"
+          value={password}
+          onChangeText={setPassword}
+          autoFocus
+          error={!!error}
+          {...(error ? { supportingText: error } : {})}
+          onSubmitEditing={() => onUnlock(password)}
+          screenCaptureKey="vault-unlock-password"
+        />
 
-      <Button
-        mode="contained"
-        onPress={() => onUnlock(password)}
-        loading={unlocking}
-        disabled={unlocking || !password}
-      >
-        Unlock
-      </Button>
+        <Button
+          mode="elevated"
+          onPress={() => onUnlock(password)}
+          loading={unlocking}
+          disabled={unlocking || !password}
+        >
+          Unlock
+        </Button>
 
-      <Text
-        variant="bodySmall"
-        style={{ textAlign: "center" }}
-      >
-        There&apos;s no password recovery. If you forgot it, this data
-        can&apos;t be decrypted.
-      </Text>
+        <Text variant="bodySmall" style={{ textAlign: "center" }}>
+          There&apos;s no password recovery. If you forgot it, this data
+          can&apos;t be decrypted.
+        </Text>
+      </View>
     </Screen>
   );
 }
