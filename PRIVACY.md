@@ -14,9 +14,12 @@
 > **Important.** Passcodes is a beta, open-source project. By default, your
 > data is **not encrypted**. An optional encryption setting is available (see
 > Security, below) to encrypt your usernames, passwords and notes with a
-> master password you choose, but it is off by default and Android Autofill
-> does not support it yet. Until encryption covers the whole app, please do
-> not rely on Passcodes as the only place your important passwords are kept.
+> master password you choose, but it is off by default. Android Autofill can
+> use this encryption too, but only if you separately turn on its own
+> biometric unlock option; your personal Autofill details (name, address, and
+> so on) are a separate, still-unencrypted store. Until encryption covers the
+> whole app, please do not rely on Passcodes as the only place your important
+> passwords are kept.
 
 ## Our approach
 
@@ -92,13 +95,16 @@ working. This setting is off by default. If you turn it on:
   - not by you, and not by us.
 - You will need to enter the master password again each time you restart the
   app.
-- Android Autofill does not support this setting yet: while it is on, saving
-  or viewing a login through Autofill (outside the app itself) does not
-  decrypt or encrypt that information correctly. Use the app directly for
-  those fields until this is addressed.
+- Android Autofill does not use this encryption by default. To let Autofill
+  fill and save your encrypted logins outside the app, turn on "Use
+  biometrics to unlock Autofill" in the same Encryption settings screen,
+  which requires your device's biometrics and stores a biometric-protected
+  copy of your vault key for Autofill's use. If you don't turn this on,
+  Autofill will not offer or save logins while encryption is on, rather than
+  risk showing or storing them incorrectly.
 
 No method of storage is completely secure, and this setting does not protect
-information outside the app (such as what Autofill stores on your device
+information outside the app (such as your personal Autofill details stored
 today). The security of your information also depends on your device: keep a
 screen lock enabled, keep your system up to date, and keep control of your
 phone. If you find a security problem, please report it privately as

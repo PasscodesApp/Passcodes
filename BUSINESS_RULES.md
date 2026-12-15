@@ -11,9 +11,12 @@ Conventions: "active" password = `deleted_at IS NULL`. "Uncategorized" =
 
 > **Status warning (applies to everything):** passwords are stored and exported
 > **unencrypted by default**. An optional field-level encryption setting exists
-> (BR-SEC-13..17) but is off until the user turns it on, and it does not cover
-> the Android Autofill native path. Exported/backup files have their own,
-> separate encryption option (see BR-ENC-01..05).
+> (BR-SEC-13..17) but is off until the user turns it on. The Android Autofill
+> native path only decrypts/encrypts when the user separately opts in to
+> biometric Autofill unlock (BR-SEC-17, BR-AF-10); without that opt-in it
+> safely declines encrypted rows rather than ever showing/storing ciphertext
+> as a real value. Exported/backup files have their own, separate encryption
+> option (see BR-ENC-01..05).
 
 ---
 
@@ -82,7 +85,7 @@ Conventions: "active" password = `deleted_at IS NULL`. "Uncategorized" =
 | BR-SEC-14 | Turning encryption on or off re-encrypts/decrypts **every** password (active and soft-deleted) in **one** database transaction: either all rows end up in the new state or, on any error, none do. The persisted setting only changes after that transaction has already succeeded, so the setting and the data can never disagree, even if the app is killed mid-migration. | `PasswordRepository.reencryptAll`, `features/vault/migration.ts` |
 | BR-SEC-15 | The derived master key lives **only in memory** for the current app process; it is never persisted. Each fresh launch, if encryption is on, the app shows an unlock screen asking for the master password again before any other screen is reachable. A wrong password is detected immediately (an encrypted checksum marker, decrypted and compared) without touching any real row. There is no password recovery: a forgotten master password makes the encrypted data permanently unreadable. | `features/vault/sessionController.ts`, `features/vault/vault.ts`, `app/_layout.tsx` |
 | BR-SEC-16 | `PasswordRepository`'s own read/write methods (`getAll`, `getAllForBackup`, `getById`, `create`, `update`, `importMany`) transparently encrypt on write and decrypt on read, so import, export, backup and duplicate-detection (which only ever go through those methods) work correctly without changes of their own. The two screens that subscribe directly to a live database query instead of calling those methods decrypt explicitly. | `repositories/PasswordRepository.ts`, `libs/category_groups.ts`, `(password-manager)/category-passwords.tsx` |
-| BR-SEC-17 | The Android Autofill native path (BR-AF, section 9) reads and writes the `passwords` table directly and has **no crypto layer**; it is unaffected by this setting and will show/store ciphertext as-is when encryption is on. The Encryption settings screen discloses this. | `modules/passcodes-autofill-service`, `modules/passcodes-native-database-service` |
+| BR-SEC-17 | The Android Autofill native path (BR-AF, section 9) is encryption-aware via `AutofillVaultCrypto`, gated behind a separate, off-by-default opt-in ("Use biometrics to unlock Autofill", Android only): on, it wraps the vault key with the device's Keystore (biometric-gated) so Autofill can decrypt/encrypt without the main app running. A native, in-memory key cache (`VaultKeyCache`, warmed on every JS-side unlock/lock, no biometric prompt) covers the common case where a `FillRequest` can't itself show a prompt. Without a usable key (opt-in never set up, cache cold, device not re-authenticated recently), Autofill declines the row -- it never shows/stores ciphertext as a real value. | `modules/passcodes-autofill-service` (`AutofillVaultCrypto`, `AutofillUnlockActivity`), `modules/passcodes-native-crypto` (`VaultKeyManager`, `VaultKeyCache`), `features/vault/vault.ts` |
 
 ## 5. Import
 
@@ -174,7 +177,7 @@ Settings are shared by the native service, the native settings screen and the Re
 | BR-AF-07 | **Save**: after a login form is submitted the user is offered "Save password?". A blank password is not saved. The save runs to completion even if the service is torn down (a typed password must not be lost). | `onSaveRequest` |
 | BR-AF-08 | Save upserts by **(normalized domain, username)** among non-deleted rows (newest-updated wins if duplicates exist). *Existing*: updates password, notes (autofill marker replaced, not stacked), merged application IDs and `updated_at`; an existing non-blank URL is never overwritten. *New*: `source = AUTOFILL`, note "saved using autofill; needs user review.", URL = form URL or `https://local.<domain>`. | `PasswordWriter.kt` |
 | BR-AF-09 | Web form: `domain` = web domain, no application ID added. Native app form: `domain` = the app's label (fallback package name) and the package name is appended to `application_ids` (de-duplicated). A typed new-password field is preferred over the password field. | `handleSaveRequest` |
-| BR-AF-10 | Autofill reads and writes `username`/`password`/`notes` **exactly as stored in the column**, with no awareness of the field-level encryption setting (BR-SEC-13..17): if that setting is on, suggestions show ciphertext instead of the real value, and a save made through Autofill writes plaintext into what the rest of the app expects to be ciphertext (corrupting that row for the app, though it stays intact for Autofill itself, which never decrypts). Disclosed to the user in the Encryption settings screen; not yet fixed. | `PasscodesDatabase.filterPasswords / savePassword`, `PasswordWriter.kt` |
+| BR-AF-10 | `modules/passcodes-native-database-service` (`PasscodesDatabase`/`PasswordReader`/`PasswordWriter`) still reads/writes `username`/`password`/`notes` **exactly as stored in the column** -- it stays crypto-unaware on purpose. `passcodes-autofill-service`'s `AutofillVaultCrypto` is the one place that decides whether those columns are ciphertext (BR-SEC-13..17) and does the actual encrypt/decrypt, composing `VaultCipher`/`VaultKeyManager`/`VaultKeyCache` (BR-SEC-17) with the database facade. Matching "the same" existing row on save can't use a SQL `username = ?` comparison once username is ciphertext, so `AutofillVaultCrypto.prepareSave` fetches same-domain candidates (`PasscodesDatabase.getPasswordsByExactDomain`) and decrypts each one's username in Kotlin to find the match, then calls `PasscodesDatabase.saveResolvedPassword` with the already-resolved row id and already-encrypted values. | `modules/passcodes-autofill-service` (`AutofillVaultCrypto`), `modules/passcodes-native-database-service` (`PasscodesDatabase`, `PasswordWriter.kt`) |
 
 ### Personal details autofill
 
@@ -207,4 +210,4 @@ Settings are shared by the native service, the native settings screen and the Re
 
 ## 12. Not implemented yet (do not assume it exists)
 
-Encryption of the database integrated into Autofill's native path (field-level DB encryption itself exists, off by default, see BR-SEC-13..17; the encrypted backup file also exists, see BR-ENC); wrapping the vault master key with the Android Keystore/biometrics so it survives a restart without re-typing it (the native module for this exists, see BR-ENC-05, but isn't wired into the vault); update checker; backup manager; secure files; other secret/non-secret info stores; key manager; translations; theme customization; supported web target; soft delete for categories; auto-purge of Recently deleted.
+Wrapping the vault master key with the Android Keystore/biometrics so the **main app itself** survives a restart without re-typing the master password (the native module for this is wired into Autofill's own opt-in, see BR-SEC-17, but the main app's own `VaultUnlockScreen` still always asks for the master password on every fresh launch); update checker; backup manager; secure files; other secret/non-secret info stores; key manager; translations; theme customization; supported web target; soft delete for categories; auto-purge of Recently deleted.

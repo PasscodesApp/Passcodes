@@ -18,10 +18,16 @@ import { usePasswordRepository } from "@/contexts/RepositoryContext";
 import { CryptoError } from "@/features/crypto";
 import { isEncryptionEnabled, useIsEncryptionEnabled } from "@/features/settings-store";
 import { useToast } from "@/features/toast";
-import { applyEncryptionSettings, MIN_MASTER_PASSWORD_LENGTH } from "@/features/vault";
+import {
+  applyEncryptionSettings,
+  disableBiometricAutofillUnlock,
+  enableBiometricAutofillUnlock,
+  isBiometricAutofillUnlockEnabled,
+  MIN_MASTER_PASSWORD_LENGTH,
+} from "@/features/vault";
 import FontAwesome6 from "@react-native-vector-icons/fontawesome6";
-import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Platform, ScrollView, View } from "react-native";
 import { Button, Card, Switch, useTheme } from "react-native-paper";
 
 function describeApplyError(error: unknown): string {
@@ -48,6 +54,42 @@ export default function EncryptionSettingsScreen() {
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
   const [applying, setApplying] = useState(false);
+
+  // Android-only: lets Autofill decrypt/encrypt saved logins on its own,
+  // without the main app running, by wrapping the vault key with the
+  // device's Keystore (biometric-gated). Computed during render (not via
+  // an effect) from the native, synchronous isVaultKeyStored() check;
+  // `biometricAutofillRefreshKey` is bumped after a successful toggle so
+  // this recomputes even though `enabled` itself didn't change.
+  const [biometricAutofillRefreshKey, setBiometricAutofillRefreshKey] = useState(0);
+  const [biometricAutofillBusy, setBiometricAutofillBusy] = useState(false);
+  const [biometricAutofillError, setBiometricAutofillError] = useState("");
+
+  const biometricAutofillEnabled = useMemo(
+    () => enabled && Platform.OS === "android" && isBiometricAutofillUnlockEnabled(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- biometricAutofillRefreshKey is a deliberate manual recompute trigger, not a real dependency
+    [enabled, biometricAutofillRefreshKey],
+  );
+
+  async function toggleBiometricAutofillUnlock(value: boolean) {
+    if (biometricAutofillBusy) return;
+    setBiometricAutofillBusy(true);
+    setBiometricAutofillError("");
+    try {
+      if (value) {
+        await enableBiometricAutofillUnlock();
+      } else {
+        disableBiometricAutofillUnlock();
+      }
+      setBiometricAutofillRefreshKey((key) => key + 1);
+    } catch {
+      setBiometricAutofillError(
+        "Couldn't set this up. Make sure a fingerprint or face is enrolled on this device, then try again.",
+      );
+    } finally {
+      setBiometricAutofillBusy(false);
+    }
+  }
 
   const pendingChange = desiredEnabled !== enabled;
   const turningOn = pendingChange && desiredEnabled;
@@ -226,6 +268,47 @@ export default function EncryptionSettingsScreen() {
           </Button>
         ) : null}
 
+        {enabled && !pendingChange && Platform.OS === "android" ? (
+          <Card>
+            <Card.Content style={{ gap: 4 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text variant="titleMedium">
+                    Use biometrics to unlock Autofill
+                  </Text>
+                  <Text
+                    variant="bodySmall"
+                    style={{ color: theme.colors.onSurfaceVariant }}
+                  >
+                    Lets Android Autofill (outside this app) decrypt and save
+                    your real usernames, passwords and notes, gated by your
+                    fingerprint or face instead of this app&apos;s master
+                    password. Off by default: without it, Autofill won&apos;t
+                    offer or save encrypted logins at all.
+                  </Text>
+                </View>
+
+                <Switch
+                  value={biometricAutofillEnabled}
+                  onValueChange={toggleBiometricAutofillUnlock}
+                  disabled={biometricAutofillBusy}
+                />
+              </View>
+              {biometricAutofillError ? (
+                <Text variant="bodySmall" style={{ color: theme.colors.error }}>
+                  {biometricAutofillError}
+                </Text>
+              ) : null}
+            </Card.Content>
+          </Card>
+        ) : null}
+
         <Card>
           <Card.Content style={{ flexDirection: "row", gap: 12 }}>
             <FontAwesome6
@@ -238,11 +321,9 @@ export default function EncryptionSettingsScreen() {
               variant="bodySmall"
               style={{ color: theme.colors.onSurfaceVariant, flex: 1 }}
             >
-              Autofill doesn&apos;t support encryption yet. While it&apos;s on,
-              any password you save or view through Android Autofill (outside
-              this app) will show or store encrypted text as-is, not your
-              real username, password or note. Use the app itself for those
-              fields until Autofill is updated.
+              {Platform.OS === "android"
+                ? "Android Autofill only decrypts/saves real values while “Use biometrics to unlock Autofill” above is on. Otherwise, while encryption is on, Autofill won’t offer or save logins outside this app at all -- it never shows or stores encrypted text as a real value."
+                : "Autofill encryption support is Android only. While encryption is on, use the app itself for your usernames, passwords and notes."}
             </Text>
           </Card.Content>
         </Card>

@@ -23,6 +23,9 @@ import com.jeeldobariya.passcodes.autofill.identity.FillValue
 import com.jeeldobariya.passcodes.autofill.identity.IdentityFiller
 import com.jeeldobariya.passcodes.autofill.information.AutofillInformationStore
 import com.jeeldobariya.passcodes.autofill.security.DeviceSecurity
+import com.jeeldobariya.passcodes.autofill.vault.AutofillVaultCrypto
+import com.jeeldobariya.passcodes.crypto.VaultKeyCache
+import com.jeeldobariya.passcodes.crypto.VaultKeyManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,7 +75,27 @@ class AutofillUnlockActivity : AppCompatActivity() {
             // no device PIN/pattern/password set up). Rather than lock
             // the user out of their own vault, proceed as if unlocked —
             // the same call made for "no security configured at all".
+            // If encryption is on, this is still safe: completeWithCredential
+            // decrypts via whatever's in VaultKeyCache (warmed by the RN app
+            // unlocking with the master password), and refuses the row if
+            // nothing usable is cached — it never falls back to plain text.
             completeWithCredential(rowId, usernameId, passwordId)
+            return
+        }
+
+        // Three cases once encryption is on and the cache has gone cold:
+        // a wrapped key exists (this prompt must also re-warm the cache
+        // via a crypto-bound Keystore unwrap), nothing is stored anywhere
+        // (nothing to decrypt with — don't bother prompting), or encryption
+        // is simply off (today's plain UI gate, unchanged).
+        if (AutofillVaultCrypto.isEncryptionEnabled(applicationContext) && VaultKeyCache.get() == null) {
+            if (!VaultKeyManager.isStored(applicationContext)) {
+                finishCancelled()
+                return
+            }
+            showBiometricPrompt(destination, requireCryptoUnwrap = true) {
+                completeWithCredential(rowId, usernameId, passwordId)
+            }
             return
         }
 
@@ -97,9 +120,54 @@ class AutofillUnlockActivity : AppCompatActivity() {
         showBiometricPrompt(destination) { completeWithIdentity(payload) }
     }
 
-    private fun showBiometricPrompt(destination: String, onSuccess: () -> Unit) {
+    /**
+     * [requireCryptoUnwrap] — only ever true for the saved-login path, and
+     * only when field-level encryption is on, VaultKeyCache has gone cold,
+     * and a wrapped vault key is actually stored: in that one case this
+     * prompt must be bound to VaultKeyManager's Keystore cipher via a
+     * CryptoObject (which, per the Keystore key's own constraints, means
+     * BIOMETRIC_STRONG only — no device-credential fallback), so a
+     * successful authentication also unwraps the raw vault key and warms
+     * [VaultKeyCache] for this and subsequent fill requests. Every other
+     * call keeps today's plain, no-CryptoObject prompt.
+     */
+    private fun showBiometricPrompt(
+        destination: String,
+        requireCryptoUnwrap: Boolean = false,
+        onSuccess: () -> Unit
+    ) {
+        val cryptoObject = if (requireCryptoUnwrap) {
+            buildUnwrapCryptoObject() ?: run {
+                // The stored key was invalidated (new biometric enrolled,
+                // screen lock removed) and has already been revoked —
+                // nothing to warm the cache with, so there's no point
+                // prompting. completeWithCredential will still try
+                // VaultKeyCache (likely empty) and refuse cleanly.
+                onSuccess()
+                return
+            }
+        } else {
+            null
+        }
+
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                val authorizedCipher = result.cryptoObject?.cipher
+                if (cryptoObject != null && authorizedCipher != null) {
+                    val stored = VaultKeyManager.loadKey(applicationContext)
+                    if (stored != null) {
+                        try {
+                            val vaultKey = authorizedCipher.doFinal(stored.wrappedKey)
+                            VaultKeyCache.set(vaultKey, AUTOFILL_KEY_CACHE_TTL_MILLIS)
+                        } catch (e: Exception) {
+                            // Wrapped bytes didn't authenticate under the
+                            // Keystore key — the stored blob is unusable.
+                            // completeWithCredential will find the cache
+                            // still empty and refuse the row cleanly.
+                            VaultKeyManager.revoke(applicationContext)
+                        }
+                    }
+                }
                 onSuccess()
             }
 
@@ -126,10 +194,26 @@ class AutofillUnlockActivity : AppCompatActivity() {
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(getString(R.string.autofill_unlock_title))
             .setSubtitle(subtitle)
-            .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
+            .setAllowedAuthenticators(if (cryptoObject != null) BIOMETRIC_STRONG else ALLOWED_AUTHENTICATORS)
             .build()
 
-        prompt.authenticate(promptInfo)
+        if (cryptoObject != null) {
+            prompt.authenticate(promptInfo, cryptoObject)
+        } else {
+            prompt.authenticate(promptInfo)
+        }
+    }
+
+    /** Null if there's nothing stored, or the stored key was invalidated (already revoked in that case). */
+    private fun buildUnwrapCryptoObject(): BiometricPrompt.CryptoObject? {
+        val stored = VaultKeyManager.loadKey(applicationContext) ?: return null
+        val cipher = try {
+            VaultKeyManager.createUnwrapCipher(stored.iv)
+        } catch (e: VaultKeyManager.KeyInvalidatedException) {
+            VaultKeyManager.revoke(applicationContext)
+            return null
+        }
+        return BiometricPrompt.CryptoObject(cipher)
     }
 
     private fun completeWithIdentity(payload: IdentityUnlockExtras.Payload) {
@@ -180,9 +264,19 @@ class AutofillUnlockActivity : AppCompatActivity() {
             return
         }
 
+        // A no-op when encryption is off. When it's on, decrypts using
+        // whatever VaultKeyCache holds right now (just warmed above, if
+        // this path needed to) — null means nothing usable was available,
+        // so the row is refused rather than ever delivered as ciphertext.
+        val decrypted = AutofillVaultCrypto.decryptOne(applicationContext, entry)
+        if (decrypted == null) {
+            finishCancelled()
+            return
+        }
+
         val datasetBuilder = Dataset.Builder()
-        usernameId?.let { datasetBuilder.setValue(it, AutofillValue.forText(entry.username)) }
-        passwordId?.let { datasetBuilder.setValue(it, AutofillValue.forText(entry.password)) }
+        usernameId?.let { datasetBuilder.setValue(it, AutofillValue.forText(decrypted.username)) }
+        passwordId?.let { datasetBuilder.setValue(it, AutofillValue.forText(decrypted.password)) }
 
         val resultIntent = Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, datasetBuilder.build())
         setResult(RESULT_OK, resultIntent)
@@ -206,6 +300,14 @@ class AutofillUnlockActivity : AppCompatActivity() {
         const val EXTRA_DESTINATION = "com.jeeldobariya.passcodes.autofill.EXTRA_DESTINATION"
 
         private const val NO_ROW_ID = -1L
+
+        // How long a vault key this Activity unwraps stays usable by later
+        // fill requests before a fresh unlock is required again. Kept short
+        // and deliberately not shared with features/vault/constants.ts's own
+        // session timeout -- that constant isn't reachable from Kotlin, and
+        // this path only ever warms the cache as a fallback when the RN
+        // app's own, usually-longer-lived cache entry has already expired.
+        private const val AUTOFILL_KEY_CACHE_TTL_MILLIS = 5 * 60 * 1000L
 
         // DEVICE_CREDENTIAL lets a user with only a PIN/pattern/password
         // (no fingerprint/face enrolled) still pass the gate, rather

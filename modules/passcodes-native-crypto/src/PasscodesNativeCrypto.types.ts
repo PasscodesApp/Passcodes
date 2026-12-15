@@ -16,6 +16,41 @@ export interface PasscodesNativeCryptoModuleInterface {
   isVaultKeyStored(): boolean;
 
   /**
+   * Mirrors the JS-side "is field-level encryption on" setting
+   * (`features/settings-store`) into native storage, so the Autofill
+   * path can check it without any dependency on expo-sqlite/kv-store's
+   * storage layout. Independent of `isVaultKeyStored()` -- a user can
+   * turn encryption on before ever opting in to biometric Autofill
+   * unlock, and revoking that opt-in later must not look like
+   * encryption itself turned off.
+   *
+   * Call right after `features/settings-store`'s `setEncryptionState(...)`
+   * has already succeeded (see `features/vault/migration.ts`).
+   * `descriptorBase64` is `DerivedKey.descriptor`; pass `null` when
+   * disabling encryption (nothing left to describe).
+   */
+  setEncryptionEnabled(enabled: boolean, descriptorBase64: string | null): void;
+
+  /**
+   * Warms the native, in-memory VaultKeyCache with an already-derived
+   * raw vault key (base64), so Autofill's FillRequest handler -- which
+   * cannot show a BiometricPrompt itself -- can decrypt without
+   * prompting again for up to `ttlMillis`. Call right after this vault
+   * session obtains a live key (unlock, or right after turning
+   * encryption on). Never persisted; lost on process death same as this
+   * JS session's own key.
+   */
+  cacheVaultKeyForAutofill(vaultKeyBase64: string, ttlMillis: number): void;
+
+  /**
+   * Counterpart to `cacheVaultKeyForAutofill`. Call wherever this vault
+   * session itself is cleared (lock, turning encryption off) so
+   * Autofill stops being able to decrypt the instant the main app
+   * considers itself locked.
+   */
+  clearCachedVaultKeyForAutofill(): void;
+
+  /**
    * Deletes the persisted wrapped vault key AND the underlying Android
    * Keystore key. After this, isVaultKeyStored() is false and
    * unlockVaultKey()/decryptWithStoredKey() will reject with

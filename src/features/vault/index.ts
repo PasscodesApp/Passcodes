@@ -18,5 +18,12 @@ export {
   type ApplyEncryptionSettingsOptions,
 } from "./migration";
 export { useVaultSession } from "./useVaultSession";
-export { isVaultUnlocked, lockVault, VaultNotSetUpError } from "./vault";
+export {
+  disableBiometricAutofillUnlock,
+  enableBiometricAutofillUnlock,
+  isBiometricAutofillUnlockEnabled,
+  isVaultUnlocked,
+  lockVault,
+  VaultNotSetUpError,
+} from "./vault";
 export { default as VaultUnlockScreen } from "./components/VaultUnlockScreen";

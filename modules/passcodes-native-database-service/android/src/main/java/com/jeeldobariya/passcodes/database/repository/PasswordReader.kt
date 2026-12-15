@@ -32,6 +32,21 @@ internal object PasswordReader {
             .use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
     /**
+     * Rows for an EXACT domain match only — no subdomain fuzzing, unlike
+     * [queryFiltered]. Used only by the field-level-encryption save path
+     * (PasscodesDatabase.getPasswordsByExactDomain) to fetch candidates
+     * to decrypt-and-compare against in Kotlin, since a SQL
+     * `username = ?` match can't work once username is ciphertext.
+     * Never reads the password column — matching only needs username.
+     */
+    fun queryByDomain(db: SQLiteDatabase, normalizedDomain: String): List<PasswordEntry> =
+        db.rawQuery(
+            "SELECT ${S.readColumns(includePassword = false)} FROM ${S.TABLE} " +
+                "WHERE ${S.DOMAIN} = ? AND ${S.DELETED_AT} IS NULL ORDER BY ${S.ORDER_BY}",
+            arrayOf(normalizedDomain)
+        ).use(::mapCursor)
+
+    /**
      * Rows matching a (normalized) web domain and/or (lowercased)
      * package name. Both inputs are optional but at least one must be
      * non-null — callers guard that.

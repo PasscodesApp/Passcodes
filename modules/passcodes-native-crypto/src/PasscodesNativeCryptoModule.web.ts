@@ -23,6 +23,19 @@ const PasscodesNativeCryptoWeb: PasscodesNativeCryptoModuleInterface = {
     // Nothing is ever stored outside Android native builds; no-op.
   },
 
+  setEncryptionEnabled(): void {
+    // No native Autofill path outside Android; nothing to mirror. The JS
+    // side's own settings-store remains the source of truth here.
+  },
+
+  cacheVaultKeyForAutofill(): void {
+    // No native Autofill path outside Android; no-op.
+  },
+
+  clearCachedVaultKeyForAutofill(): void {
+    // No native Autofill path outside Android; no-op.
+  },
+
   async decrypt(): Promise<string> {
     warnAndThrow();
   },

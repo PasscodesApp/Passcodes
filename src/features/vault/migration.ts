@@ -17,7 +17,8 @@ import { deriveKey } from "@/features/crypto";
 import { setEncryptionState } from "@/features/settings-store";
 import type { PasswordRepository } from "@/repositories/PasswordRepository";
 
-import { VAULT_CHECKSUM_TEXT } from "./constants";
+import PasscodesNativeCryptoModule from "../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
+import { AUTOFILL_KEY_CACHE_TTL_MILLIS, VAULT_CHECKSUM_TEXT } from "./constants";
 import { vaultSession } from "./sessionController";
 import { unlockVault } from "./vault";
 
@@ -79,6 +80,16 @@ async function enableEncryption(
     checksum: key.encrypt(VAULT_CHECKSUM_TEXT),
   });
   vaultSession.setKey(key); // the session now owns `key`; don't destroy it above this line again.
+
+  // Mirror "encryption is on" into native storage so the Android Autofill
+  // path can check it without any dependency on expo-sqlite/kv-store's
+  // storage layout (no-op off Android), and warm its in-memory key cache
+  // so Autofill can decrypt right away without its own prompt. Neither
+  // call shows a biometric prompt or touches the Keystore -- that only
+  // happens if the user separately opts in to biometric Autofill unlock
+  // (storeVaultKey(), from the Encryption settings screen).
+  PasscodesNativeCryptoModule.setEncryptionEnabled(true, key.descriptor);
+  PasscodesNativeCryptoModule.cacheVaultKeyForAutofill(key.exportKeyBase64(), AUTOFILL_KEY_CACHE_TTL_MILLIS);
 }
 
 async function disableEncryption(
@@ -106,4 +117,15 @@ async function disableEncryption(
   // it's no longer needed.
   setEncryptionState({ enabled: false });
   vaultSession.clear();
+
+  // Mirror the off state natively, clear the cache, and revoke any
+  // wrapped key stored for biometric Autofill unlock -- otherwise
+  // Autofill would keep believing encryption is on (or keep a now-stale
+  // key cached/wrapped) after this JS side has already decrypted
+  // everything back to plain text.
+  PasscodesNativeCryptoModule.setEncryptionEnabled(false, null);
+  PasscodesNativeCryptoModule.clearCachedVaultKeyForAutofill();
+  if (PasscodesNativeCryptoModule.isVaultKeyStored()) {
+    PasscodesNativeCryptoModule.revokeVaultKey();
+  }
 }

@@ -56,6 +56,55 @@ class PasscodesNativeCryptoModule : Module() {
       VaultKeyManager.isStored(context)
     }
 
+    // Mirrors the JS-side "is field-level encryption on" setting so the
+    // native Autofill path can check it without any dependency on
+    // expo-sqlite/kv-store's storage. Call right after
+    // features/settings-store's setEncryptionState(...) has already
+    // succeeded (see features/vault/migration.ts). [descriptorBase64] is
+    // DerivedKey.descriptor from the TS side; pass null when disabling.
+    Function("setEncryptionEnabled") { enabled: Boolean, descriptorBase64: String? ->
+      val context = appContext.reactContext ?: return@Function Unit
+      val descriptor = descriptorBase64?.let {
+        try {
+          val bytes = PayloadFormat.strictBase64Decode(it.trim())
+          if (bytes.size != PayloadFormat.HEADER_BYTES) {
+            throw CryptoError.InvalidInput("Descriptor must decode to exactly ${PayloadFormat.HEADER_BYTES} bytes.")
+          }
+          bytes
+        } catch (e: CryptoError) {
+          null // malformed descriptor: still record the on/off flag, just without a descriptor
+        }
+      }
+      VaultKeyManager.setEncryptionEnabled(context, enabled, descriptor)
+      return@Function Unit
+    }
+
+    // Warms VaultKeyCache with an already-derived raw key so Autofill's
+    // FillRequest handler (which can't show a BiometricPrompt itself) can
+    // decrypt without prompting again. The RN side calls this right after
+    // the JS vault session obtains a live key (unlock, or right after
+    // turning encryption on) -- [ttlMillis] should match the JS session's
+    // own inactivity timeout (features/vault/constants.ts) so this cache
+    // never meaningfully outlives that session.
+    Function("cacheVaultKeyForAutofill") { vaultKeyBase64: String, ttlMillis: Double ->
+      try {
+        val vaultKey = PayloadFormat.strictBase64Decode(vaultKeyBase64)
+        VaultKeyCache.set(vaultKey, ttlMillis.toLong())
+      } catch (e: CryptoError) {
+        // Nothing sensible to do with a malformed key here -- just don't cache it.
+      }
+      return@Function Unit
+    }
+
+    // Counterpart to cacheVaultKeyForAutofill -- call wherever the JS
+    // vault session itself is cleared (lock, background timeout, turning
+    // encryption off) so Autofill stops being able to decrypt the instant
+    // the main app considers itself locked.
+    Function("clearCachedVaultKeyForAutofill") {
+      VaultKeyCache.clear()
+      return@Function Unit
+    }
+
     // No biometric prompt needed to revoke: deleting is always allowed,
     // matching "revoked key" from the request -- the RN side calls this
     // when the user turns biometric unlock off, or after a

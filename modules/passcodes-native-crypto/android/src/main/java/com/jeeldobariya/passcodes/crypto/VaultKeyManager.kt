@@ -42,6 +42,15 @@ object VaultKeyManager {
   private const val PREF_IV = "iv"
   private const val PREF_DESCRIPTOR = "descriptor"
 
+  // These two mirror the JS-side "is field-level encryption on" setting
+  // (features/settings-store) and are intentionally separate from the
+  // wrapped-key entries above: a user can turn encryption on before ever
+  // opting in to biometric Autofill unlock, and revoke()ing the wrapped
+  // key (opting back out) must not make it look like encryption itself
+  // turned off. See setEncryptionEnabled/isEncryptionEnabled/getDescriptor.
+  private const val PREF_ENCRYPTION_ENABLED = "encryption_enabled"
+  private const val PREF_ENCRYPTION_DESCRIPTOR = "encryption_descriptor"
+
   class KeyInvalidatedException(cause: Throwable) :
     Exception(
       "The Keystore key was invalidated (e.g. a new fingerprint/face was " +
@@ -172,9 +181,64 @@ object VaultKeyManager {
    * somehow recovered. The RN side must call storeVaultKey() again (after
    * the user re-authenticates with their master password) to re-enable
    * biometric unlock.
+   *
+   * Deliberately leaves PREF_ENCRYPTION_ENABLED/PREF_ENCRYPTION_DESCRIPTOR
+   * untouched: revoking biometric Autofill unlock is not the same thing
+   * as turning field-level encryption off, and this module must not make
+   * Autofill start treating ciphertext columns as plain text just because
+   * the wrapped key went away.
    */
   fun revoke(context: Context) {
-    prefs(context).edit().clear().apply()
+    prefs(context).edit()
+      .remove(PREF_WRAPPED_KEY)
+      .remove(PREF_IV)
+      .remove(PREF_DESCRIPTOR)
+      .apply()
     runCatching { keyStore().deleteEntry(KEYSTORE_ALIAS) }
+  }
+
+  /**
+   * Mirrors the JS-side "is field-level encryption on" setting
+   * (features/settings-store's feat_enc_isEncryptionEnabled) so native
+   * Autofill code can check it without depending on expo-sqlite/kv-store's
+   * storage layout. Independent of [isStored] -- see the field comments
+   * above. [descriptor] is the plain HEADER_BYTES header (salt + KDF
+   * settings); pass null when disabling (nothing left to describe).
+   *
+   * Call via PasscodesNativeCryptoModule.setEncryptionEnabled, itself
+   * called from features/vault/migration.ts right after the JS side's
+   * own setEncryptionState(...) has already succeeded.
+   */
+  fun setEncryptionEnabled(context: Context, enabled: Boolean, descriptor: ByteArray?) {
+    prefs(context).edit().apply {
+      putBoolean(PREF_ENCRYPTION_ENABLED, enabled)
+      if (descriptor != null) {
+        putString(PREF_ENCRYPTION_DESCRIPTOR, Base64.encodeToString(descriptor, Base64.NO_WRAP))
+      } else {
+        remove(PREF_ENCRYPTION_DESCRIPTOR)
+      }
+    }.apply()
+  }
+
+  /**
+   * Whether Autofill should treat username/password/notes as ciphertext
+   * at all. False (the default) means every existing install sees zero
+   * behaviour change -- this must stay false until the RN side explicitly
+   * calls setEncryptionEnabled(true, ...).
+   */
+  fun isEncryptionEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(PREF_ENCRYPTION_ENABLED, false)
+
+  /**
+   * The header (salt + KDF params) new rows should be encrypted with.
+   * Prefers the wrapped-key's own descriptor (set together with it, so
+   * the two always agree) and falls back to the standalone one recorded
+   * by [setEncryptionEnabled] -- the wrapped key may not exist yet even
+   * though encryption is already on. Null if neither is stored.
+   */
+  fun getDescriptor(context: Context): ByteArray? {
+    loadKey(context)?.let { return it.descriptor }
+    val descriptorB64 = prefs(context).getString(PREF_ENCRYPTION_DESCRIPTOR, null) ?: return null
+    return Base64.decode(descriptorB64, Base64.NO_WRAP)
   }
 }
