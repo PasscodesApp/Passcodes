@@ -208,6 +208,16 @@ object VaultKeyManager {
    * Call via PasscodesNativeCryptoModule.setEncryptionEnabled, itself
    * called from features/vault/migration.ts right after the JS side's
    * own setEncryptionState(...) has already succeeded.
+   *
+   * Uses `commit()` (synchronous), not `apply()`, deliberately: this flag
+   * is what every Autofill read/write trusts to decide "is a column
+   * ciphertext or plain text", so it must be durable the instant this
+   * call returns rather than racing an async disk write against the app
+   * being backgrounded/killed moments later (exactly what happens in
+   * practice -- the user flips this in Settings, then immediately
+   * switches to another app to test Autofill). This function is only
+   * ever called from an interactive Settings action, never a hot path,
+   * so the small synchronous-write cost is the right trade here.
    */
   fun setEncryptionEnabled(context: Context, enabled: Boolean, descriptor: ByteArray?) {
     prefs(context).edit().apply {
@@ -217,7 +227,7 @@ object VaultKeyManager {
       } else {
         remove(PREF_ENCRYPTION_DESCRIPTOR)
       }
-    }.apply()
+    }.commit()
   }
 
   /**

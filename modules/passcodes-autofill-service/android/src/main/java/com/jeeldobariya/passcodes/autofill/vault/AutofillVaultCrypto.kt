@@ -24,20 +24,55 @@ import com.jeeldobariya.passcodes.database.model.PasswordEntry
  * encryption is on but no usable key is available (VaultKeyCache is
  * empty), reads drop the affected rows and writes are refused — never
  * surfacing ciphertext as if it were a real value.
+ *
+ * The "is encryption on" check above is a flag mirrored from JS
+ * (VaultKeyManager.isEncryptionEnabled) — it's the normal source of
+ * truth, but it's still just a flag, separate from the actual column
+ * bytes. If it's ever wrong or stale while a row is genuinely ciphertext
+ * (e.g. a SharedPreferences write raced a process death), the
+ * "encryption is off" branch below would otherwise hand that ciphertext
+ * straight to a website as if it were a real password. [looksLikeCiphertext]
+ * is a second, independent check against the bytes themselves — a real
+ * plaintext password essentially never happens to also be valid strict
+ * base64 decoding to a well-formed Passcodes V2 header (right version,
+ * right KDF id, in-range KDF params, right minimum length) — so this
+ * catches that mismatch and drops the row instead of ever filling it.
  */
 internal object AutofillVaultCrypto {
     private const val TAG = "AutofillVaultCrypto"
 
     fun isEncryptionEnabled(context: Context): Boolean = VaultKeyManager.isEncryptionEnabled(context)
 
+    /** True if [value] parses as a well-formed Passcodes V2 payload — i.e. is almost certainly ciphertext, not a real typed value. */
+    private fun looksLikeCiphertext(value: String?): Boolean {
+        if (value.isNullOrEmpty()) return false
+        return try {
+            PayloadFormat.parsePayload(value)
+            true
+        } catch (e: CryptoError) {
+            false
+        }
+    }
+
+    private fun isSuspiciouslyCiphertext(entry: PasswordEntry): Boolean =
+        looksLikeCiphertext(entry.username) || looksLikeCiphertext(entry.password) || looksLikeCiphertext(entry.notes)
+
     /**
      * Decrypts every entry's username/password/notes, dropping any entry
      * that can't be decrypted (no cached key, corrupt payload, stale
      * key) rather than ever returning it with ciphertext still in place.
-     * A no-op when encryption is off.
+     * A no-op when encryption is off -- unless a row looks like ciphertext
+     * anyway (see the class doc comment), in which case it's dropped too.
      */
     fun decryptForDisplay(context: Context, entries: List<PasswordEntry>): List<PasswordEntry> {
-        if (entries.isEmpty() || !isEncryptionEnabled(context)) return entries
+        if (entries.isEmpty()) return entries
+        if (!isEncryptionEnabled(context)) {
+            return entries.filterNot { entry ->
+                isSuspiciouslyCiphertext(entry).also {
+                    if (it) Log.w(TAG, "Encryption reads as off but row ${entry.id} looks like ciphertext — dropping it defensively.")
+                }
+            }
+        }
         val vaultKey = VaultKeyCache.get() ?: run {
             Log.w(TAG, "Encryption is on but no vault key is cached — dropping ${entries.size} row(s).")
             return emptyList()
@@ -47,7 +82,13 @@ internal object AutofillVaultCrypto {
 
     /** Single-row counterpart to [decryptForDisplay], for post-unlock delivery. Null = refuse to deliver this row. */
     fun decryptOne(context: Context, entry: PasswordEntry): PasswordEntry? {
-        if (!isEncryptionEnabled(context)) return entry
+        if (!isEncryptionEnabled(context)) {
+            if (isSuspiciouslyCiphertext(entry)) {
+                Log.w(TAG, "Encryption reads as off but row ${entry.id} looks like ciphertext — refusing to deliver it.")
+                return null
+            }
+            return entry
+        }
         val vaultKey = VaultKeyCache.get() ?: run {
             Log.w(TAG, "Encryption is on but no vault key is cached — refusing to deliver row ${entry.id}.")
             return null
