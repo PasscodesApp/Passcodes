@@ -43,6 +43,26 @@ internal object AutofillVaultCrypto {
 
     fun isEncryptionEnabled(context: Context): Boolean = VaultKeyManager.isEncryptionEnabled(context)
 
+    /**
+     * True when encryption is on, nothing is cached in [VaultKeyCache]
+     * right now (e.g. this is a cold start of Autofill's own process --
+     * the main app isn't running to have warmed it), but the user HAS
+     * opted in to biometric Autofill unlock (a wrapped key is stored via
+     * [VaultKeyManager.isStored]). This is the one case a real unlock
+     * prompt can actually help: [PasscodesAutofillService] should route
+     * through the locked/"tap to unlock" presentation -- which launches
+     * [com.jeeldobariya.passcodes.autofill.unlock.AutofillUnlockActivity]
+     * and does the Keystore unwrap -- even if the user never turned on
+     * the separate, older "lock my saved logins" preference, since
+     * without this there is no way for a cold-started Autofill process to
+     * ever get a key again except by the user reopening the main app.
+     * False whenever there's nothing to unwrap (no opt-in) -- then the
+     * existing safe stopgap (drop the rows) is still correct, since
+     * prompting would have nothing to unlock.
+     */
+    fun needsUnlockToDecrypt(context: Context): Boolean =
+        isEncryptionEnabled(context) && VaultKeyCache.get() == null && VaultKeyManager.isStored(context)
+
     /** True if [value] parses as a well-formed Passcodes V2 payload — i.e. is almost certainly ciphertext, not a real typed value. */
     private fun looksLikeCiphertext(value: String?): Boolean {
         if (value.isNullOrEmpty()) return false

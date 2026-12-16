@@ -259,14 +259,27 @@ class PasscodesAutofillService : AutofillService() {
     }
 
     /**
-     * The biometric gate only activates when BOTH the user wants it
-     * (preference, default off) AND the device can actually satisfy it
-     * (something enrolled). A device with no lock screen security at
-     * all never blocks the user from their own vault — there's nothing
-     * meaningful to gate behind.
+     * Two independent reasons to route a row through the locked/"tap to
+     * unlock" presentation instead of showing it directly:
+     *
+     *  1. The user's own, separate "lock my saved logins" preference
+     *     (`preferenceEnabled`) -- a UX choice, unrelated to encryption.
+     *  2. Encryption is on, nothing is cached right now, but the user HAS
+     *     opted in to biometric Autofill unlock -- see
+     *     [AutofillVaultCrypto.needsUnlockToDecrypt]. Without this,
+     *     Autofill started cold (main app not running) could never warm
+     *     its key cache at all, and would silently offer nothing forever
+     *     even though the user asked it to be able to decrypt.
+     *
+     * Either reason still requires something to actually authenticate
+     * against on this device (biometrics or a device PIN/pattern); with
+     * neither enrolled, this returns false in both cases -- case 1 always
+     * did (the preference becomes moot without a way to gate it), and
+     * case 2 is still safe because [AutofillVaultCrypto]'s own checks
+     * drop/refuse rows with no cached key regardless of how they're shown.
      */
     private fun resolveBiometricGateActive(preferenceEnabled: Boolean): Boolean {
-        if (!preferenceEnabled) return false
+        if (!preferenceEnabled && !AutofillVaultCrypto.needsUnlockToDecrypt(applicationContext)) return false
 
         val canAuthenticate = BiometricManager.from(applicationContext)
             .canAuthenticate(AutofillUnlockActivity.ALLOWED_AUTHENTICATORS)
