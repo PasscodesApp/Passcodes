@@ -28,11 +28,26 @@ const PasscodesNativeCryptoWeb: PasscodesNativeCryptoModuleInterface = {
     // side's own settings-store remains the source of truth here.
   },
 
-  cacheVaultKeyForAutofill(): void {
+  cacheVaultKey(): void {
     // No native Autofill path outside Android; no-op.
   },
 
-  clearCachedVaultKeyForAutofill(): void {
+  getCachedVaultKey(): string | null {
+    // No native Autofill path outside Android; nothing is ever cached.
+    return null;
+  },
+
+  clearVaultKeyCache(): void {
+    // No native Autofill path outside Android; no-op.
+  },
+
+  getVaultKeyCacheTtlMinutes(): number {
+    // Matches VaultKeyManager's DEFAULT_CACHE_TTL_MINUTES; meaningless
+    // outside Android builds, but a settings screen may still read it.
+    return 10;
+  },
+
+  setVaultKeyCacheTtlMinutes(): void {
     // No native Autofill path outside Android; no-op.
   },
 

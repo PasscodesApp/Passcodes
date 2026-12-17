@@ -251,4 +251,58 @@ object VaultKeyManager {
     val descriptorB64 = prefs(context).getString(PREF_ENCRYPTION_DESCRIPTOR, null) ?: return null
     return Base64.decode(descriptorB64, Base64.NO_WRAP)
   }
+
+  // --- Shared vault-key cache (VaultKeyCache) -------------------------
+  //
+  // One in-memory cache, one TTL, used identically by the main app's own
+  // unlock flow and by Autofill -- neither owns its own timeout anymore.
+  // The main app and Autofill run in the same Android process (no
+  // android:process override anywhere in this project), so this is a
+  // literal single shared instance, not just matching configuration.
+
+  private const val PREF_CACHE_TTL_MINUTES = "cache_ttl_minutes"
+  private const val DEFAULT_CACHE_TTL_MINUTES = 10
+  val ALLOWED_CACHE_TTL_MINUTES = setOf(2, 5, 10, 15)
+
+  /**
+   * The one TTL (in minutes) governing [VaultKeyCache], however it was
+   * populated. Always one of [ALLOWED_CACHE_TTL_MINUTES]; an unset or
+   * corrupted value reads back as [DEFAULT_CACHE_TTL_MINUTES] rather than
+   * ever returning something a caller didn't ask for.
+   */
+  fun getCacheTtlMinutes(context: Context): Int {
+    val stored = prefs(context).getInt(PREF_CACHE_TTL_MINUTES, DEFAULT_CACHE_TTL_MINUTES)
+    return if (stored in ALLOWED_CACHE_TTL_MINUTES) stored else DEFAULT_CACHE_TTL_MINUTES
+  }
+
+  fun getCacheTtlMillis(context: Context): Long = getCacheTtlMinutes(context) * 60_000L
+
+  /**
+   * @throws IllegalArgumentException if [minutes] isn't one of
+   * [ALLOWED_CACHE_TTL_MINUTES] (2, 5, 10, or 15).
+   */
+  fun setCacheTtlMinutes(context: Context, minutes: Int) {
+    require(minutes in ALLOWED_CACHE_TTL_MINUTES) {
+      "Vault key cache TTL must be one of $ALLOWED_CACHE_TTL_MINUTES minutes, got $minutes"
+    }
+    prefs(context).edit().putInt(PREF_CACHE_TTL_MINUTES, minutes).apply()
+  }
+
+  /**
+   * Caches [key] in [VaultKeyCache] for this device's currently configured
+   * TTL. The one call site both the main app's unlock flow and
+   * Autofill's own biometric unwrap should use -- neither decides its own
+   * timeout, so a fingerprint scan for either concern covers the other
+   * for the same window.
+   */
+  fun cacheVaultKey(context: Context, key: ByteArray) {
+    VaultKeyCache.set(key, getCacheTtlMillis(context))
+  }
+
+  /** The cached key, or null if nothing is cached right now or it has expired. */
+  fun getCachedVaultKey(): ByteArray? = VaultKeyCache.get()
+
+  fun clearVaultKeyCache() {
+    VaultKeyCache.clear()
+  }
 }

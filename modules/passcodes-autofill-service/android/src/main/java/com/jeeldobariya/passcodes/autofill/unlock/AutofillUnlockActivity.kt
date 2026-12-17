@@ -158,7 +158,11 @@ class AutofillUnlockActivity : AppCompatActivity() {
                     if (stored != null) {
                         try {
                             val vaultKey = authorizedCipher.doFinal(stored.wrappedKey)
-                            VaultKeyCache.set(vaultKey, AUTOFILL_KEY_CACHE_TTL_MILLIS)
+                            // Shared cache, shared TTL (VaultKeyManager owns
+                            // the setting) -- this is the same cache the main
+                            // app warms on its own unlock, so this one tap
+                            // covers both concerns for the same window.
+                            VaultKeyManager.cacheVaultKey(applicationContext, vaultKey)
                         } catch (e: Exception) {
                             // Wrapped bytes didn't authenticate under the
                             // Keystore key — the stored blob is unusable.
@@ -300,14 +304,6 @@ class AutofillUnlockActivity : AppCompatActivity() {
         const val EXTRA_DESTINATION = "com.jeeldobariya.passcodes.autofill.EXTRA_DESTINATION"
 
         private const val NO_ROW_ID = -1L
-
-        // How long a vault key this Activity unwraps stays usable by later
-        // fill requests before a fresh unlock is required again. Kept short
-        // and deliberately not shared with features/vault/constants.ts's own
-        // session timeout -- that constant isn't reachable from Kotlin, and
-        // this path only ever warms the cache as a fallback when the RN
-        // app's own, usually-longer-lived cache entry has already expired.
-        private const val AUTOFILL_KEY_CACHE_TTL_MILLIS = 5 * 60 * 1000L
 
         // DEVICE_CREDENTIAL lets a user with only a PIN/pattern/password
         // (no fingerprint/face enrolled) still pass the gate, rather

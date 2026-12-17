@@ -18,7 +18,7 @@ import { setEncryptionState } from "@/features/settings-store";
 import type { PasswordRepository } from "@/repositories/PasswordRepository";
 
 import PasscodesNativeCryptoModule from "../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
-import { AUTOFILL_KEY_CACHE_TTL_MILLIS, VAULT_CHECKSUM_TEXT } from "./constants";
+import { VAULT_CHECKSUM_TEXT } from "./constants";
 import { vaultSession } from "./sessionController";
 import { unlockVault } from "./vault";
 
@@ -89,7 +89,7 @@ async function enableEncryption(
   // happens if the user separately opts in to biometric Autofill unlock
   // (storeVaultKey(), from the Encryption settings screen).
   PasscodesNativeCryptoModule.setEncryptionEnabled(true, key.descriptor);
-  PasscodesNativeCryptoModule.cacheVaultKeyForAutofill(key.exportKeyBase64(), AUTOFILL_KEY_CACHE_TTL_MILLIS);
+  PasscodesNativeCryptoModule.cacheVaultKey(key.exportKeyBase64());
 }
 
 async function disableEncryption(
@@ -124,7 +124,7 @@ async function disableEncryption(
   // key cached/wrapped) after this JS side has already decrypted
   // everything back to plain text.
   PasscodesNativeCryptoModule.setEncryptionEnabled(false, null);
-  PasscodesNativeCryptoModule.clearCachedVaultKeyForAutofill();
+  PasscodesNativeCryptoModule.clearVaultKeyCache();
   if (PasscodesNativeCryptoModule.isVaultKeyStored()) {
     PasscodesNativeCryptoModule.revokeVaultKey();
   }

@@ -11,12 +11,18 @@ package com.jeeldobariya.passcodes.crypto
  * fill response is to consult an already-unwrapped key sitting in
  * memory, put there by an earlier authenticated moment:
  *
- *  - the RN app, via PasscodesNativeCryptoModule.cacheVaultKeyForAutofill,
- *    whenever the JS vault session has a live key (unlock, or right
- *    after turning encryption on);
+ *  - the RN app, whenever the JS vault session has a live key (unlock,
+ *    or right after turning encryption on);
  *  - AutofillUnlockActivity, after its own biometric-gated Keystore
  *    unwrap succeeds -- so one tap-to-unlock also warms this cache for
  *    fill requests elsewhere, not just the row being unlocked.
+ *
+ * Both populate it through VaultKeyManager.cacheVaultKey, not this class
+ * directly -- that's what makes this one real shared cache with one
+ * shared TTL (VaultKeyManager.getCacheTtlMinutes/setCacheTtlMinutes, one
+ * of 2/5/10/15 minutes, default 10) instead of each side picking its own
+ * timeout. A fingerprint scan for either the main app or Autofill covers
+ * the other for the same window, since it's the same cache entry.
  *
  * Same process as the main app (no android:process on the Autofill
  * service), so a plain singleton is visible to both sides with no IPC.
@@ -33,10 +39,10 @@ object VaultKeyCache {
     private data class Entry(val key: ByteArray, val expiresAtMillis: Long)
 
     /**
-     * Stores [key] for up to [ttlMillis] from now. Callers should pass
-     * the same inactivity timeout the JS vault session itself uses
-     * (features/vault/constants.ts) when caching from RN, so this cache
-     * never meaningfully outlives the session that populated it.
+     * Stores [key] for up to [ttlMillis] from now. Prefer
+     * [VaultKeyManager.cacheVaultKey] over calling this directly -- it
+     * applies the one shared, user-configurable TTL automatically instead
+     * of each caller deciding its own.
      */
     @Synchronized
     fun set(key: ByteArray, ttlMillis: Long) {

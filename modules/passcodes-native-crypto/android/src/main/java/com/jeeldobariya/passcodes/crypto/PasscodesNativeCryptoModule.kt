@@ -79,29 +79,57 @@ class PasscodesNativeCryptoModule : Module() {
       return@Function Unit
     }
 
-    // Warms VaultKeyCache with an already-derived raw key so Autofill's
-    // FillRequest handler (which can't show a BiometricPrompt itself) can
-    // decrypt without prompting again. The RN side calls this right after
-    // the JS vault session obtains a live key (unlock, or right after
-    // turning encryption on) -- [ttlMillis] should match the JS session's
-    // own inactivity timeout (features/vault/constants.ts) so this cache
-    // never meaningfully outlives that session.
-    Function("cacheVaultKeyForAutofill") { vaultKeyBase64: String, ttlMillis: Double ->
+    // Warms the one shared VaultKeyCache with an already-derived raw key,
+    // for this device's currently configured TTL (see
+    // setVaultKeyCacheTtlMinutes below) -- not a caller-supplied one. The
+    // RN side calls this right after the JS vault session obtains a live
+    // key (unlock, or right after turning encryption on). The same cache
+    // also serves Autofill's FillRequest handler, which can't show a
+    // BiometricPrompt itself and so can only ever consult what's already
+    // warm here -- that's also populated this way, from
+    // AutofillUnlockActivity after its own biometric unwrap.
+    Function("cacheVaultKey") { vaultKeyBase64: String ->
+      val context = appContext.reactContext ?: return@Function Unit
       try {
         val vaultKey = PayloadFormat.strictBase64Decode(vaultKeyBase64)
-        VaultKeyCache.set(vaultKey, ttlMillis.toLong())
+        VaultKeyManager.cacheVaultKey(context, vaultKey)
       } catch (e: CryptoError) {
         // Nothing sensible to do with a malformed key here -- just don't cache it.
       }
       return@Function Unit
     }
 
-    // Counterpart to cacheVaultKeyForAutofill -- call wherever the JS
-    // vault session itself is cleared (lock, background timeout, turning
-    // encryption off) so Autofill stops being able to decrypt the instant
-    // the main app considers itself locked.
-    Function("clearCachedVaultKeyForAutofill") {
-      VaultKeyCache.clear()
+    // The JS side no longer holds the vault key itself between uses --
+    // it asks here instead, every time it needs to decrypt something.
+    // Null means "nothing cached right now" (expired, cleared, or never
+    // set): the caller needs a fresh unlock, not a guess.
+    Function("getCachedVaultKey") {
+      return@Function VaultKeyManager.getCachedVaultKey()?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
+    }
+
+    // Counterpart to cacheVaultKey -- call wherever the JS vault session
+    // itself is cleared (lock, background timeout, turning encryption
+    // off) so Autofill stops being able to decrypt the instant the main
+    // app considers itself locked.
+    Function("clearVaultKeyCache") {
+      VaultKeyManager.clearVaultKeyCache()
+      return@Function Unit
+    }
+
+    // The one TTL governing the shared cache above, for both the main app
+    // and Autofill -- always one of 2, 5, 10, or 15 minutes (default 10).
+    // A settings screen reads this to show the current choice.
+    Function("getVaultKeyCacheTtlMinutes") { ->
+      val context = appContext.reactContext ?: return@Function 10.0
+      return@Function VaultKeyManager.getCacheTtlMinutes(context).toDouble()
+    }
+
+    // Throws (as a plain JS exception, not a rejected promise -- this is
+    // a synchronous Function) if minutes isn't one of VaultKeyManager's
+    // ALLOWED_CACHE_TTL_MINUTES (2, 5, 10, 15).
+    Function("setVaultKeyCacheTtlMinutes") { minutes: Double ->
+      val context = appContext.reactContext ?: return@Function Unit
+      VaultKeyManager.setCacheTtlMinutes(context, minutes.toInt())
       return@Function Unit
     }
 

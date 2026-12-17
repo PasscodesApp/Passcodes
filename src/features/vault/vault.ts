@@ -8,7 +8,7 @@ import { DecryptionError, deriveKey } from "@/features/crypto";
 import { getEncryptionChecksum, getEncryptionDescriptor } from "@/features/settings-store";
 
 import PasscodesNativeCryptoModule from "../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
-import { AUTOFILL_KEY_CACHE_TTL_MILLIS, VAULT_CHECKSUM_TEXT } from "./constants";
+import { VAULT_CHECKSUM_TEXT } from "./constants";
 import { vaultSession } from "./sessionController";
 
 /** Encryption was never turned on, so there's nothing stored to unlock. */
@@ -49,18 +49,18 @@ export async function unlockVault(password: string): Promise<void> {
 
   vaultSession.setKey(key);
 
-  // Warms the native, in-memory VaultKeyCache (Android Autofill; no-op
-  // elsewhere) so Autofill can decrypt without its own prompt for a
-  // while. No biometric prompt or Keystore involved here -- that's a
-  // separate opt-in (storeVaultKey(), from the Encryption settings
-  // screen).
-  PasscodesNativeCryptoModule.cacheVaultKeyForAutofill(key.exportKeyBase64(), AUTOFILL_KEY_CACHE_TTL_MILLIS);
+  // Warms the single native, in-memory vault-key cache shared by the main
+  // app and Autofill (no-op off Android) so either can decrypt without a
+  // fresh prompt for as long as the configured TTL says. No biometric
+  // prompt or Keystore involved here -- that's a separate opt-in
+  // (storeVaultKey(), from the Encryption settings screen).
+  PasscodesNativeCryptoModule.cacheVaultKey(key.exportKeyBase64());
 }
 
 /** Wipes the in-memory key. Does not touch anything persisted -- see `features/settings-store`. */
 export function lockVault(): void {
   vaultSession.clear();
-  PasscodesNativeCryptoModule.clearCachedVaultKeyForAutofill();
+  PasscodesNativeCryptoModule.clearVaultKeyCache();
 }
 
 export function isVaultUnlocked(): boolean {
@@ -86,11 +86,11 @@ export async function enableBiometricAutofillUnlock(): Promise<void> {
     throw new Error("The vault must be unlocked first.");
   }
   await PasscodesNativeCryptoModule.storeVaultKey(key.exportKeyBase64(), key.descriptor);
-  PasscodesNativeCryptoModule.cacheVaultKeyForAutofill(key.exportKeyBase64(), AUTOFILL_KEY_CACHE_TTL_MILLIS);
+  PasscodesNativeCryptoModule.cacheVaultKey(key.exportKeyBase64());
 }
 
 /** Revokes the natively-stored wrapped key -- Autofill falls back to declining encrypted rows until re-enabled. */
 export function disableBiometricAutofillUnlock(): void {
   PasscodesNativeCryptoModule.revokeVaultKey();
-  PasscodesNativeCryptoModule.clearCachedVaultKeyForAutofill();
+  PasscodesNativeCryptoModule.clearVaultKeyCache();
 }

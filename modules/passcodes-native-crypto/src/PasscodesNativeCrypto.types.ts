@@ -32,23 +32,46 @@ export interface PasscodesNativeCryptoModuleInterface {
   setEncryptionEnabled(enabled: boolean, descriptorBase64: string | null): void;
 
   /**
-   * Warms the native, in-memory VaultKeyCache with an already-derived
-   * raw vault key (base64), so Autofill's FillRequest handler -- which
-   * cannot show a BiometricPrompt itself -- can decrypt without
-   * prompting again for up to `ttlMillis`. Call right after this vault
-   * session obtains a live key (unlock, or right after turning
+   * Warms the single native, in-memory vault-key cache shared by the main
+   * app and Autofill with an already-derived raw vault key (base64), for
+   * as long as `getVaultKeyCacheTtlMinutes()` currently says (native owns
+   * the TTL -- there is no per-call override). Call right after this
+   * vault session obtains a live key (unlock, or right after turning
    * encryption on). Never persisted; lost on process death same as this
    * JS session's own key.
    */
-  cacheVaultKeyForAutofill(vaultKeyBase64: string, ttlMillis: number): void;
+  cacheVaultKey(vaultKeyBase64: string): void;
 
   /**
-   * Counterpart to `cacheVaultKeyForAutofill`. Call wherever this vault
-   * session itself is cleared (lock, turning encryption off) so
-   * Autofill stops being able to decrypt the instant the main app
-   * considers itself locked.
+   * Returns the currently cached raw vault key (base64), or `null` if
+   * nothing is cached right now (expired, cleared, or never set -- a
+   * fresh unlock is needed, not a guess). The JS side no longer holds
+   * the vault key itself between uses; it asks here instead, every time
+   * it needs to decrypt something.
    */
-  clearCachedVaultKeyForAutofill(): void;
+  getCachedVaultKey(): string | null;
+
+  /**
+   * Counterpart to `cacheVaultKey`. Call wherever this vault session
+   * itself is cleared (lock, background timeout, turning encryption
+   * off) so Autofill stops being able to decrypt the instant the main
+   * app considers itself locked.
+   */
+  clearVaultKeyCache(): void;
+
+  /**
+   * The one TTL (in minutes) governing the shared vault-key cache above,
+   * for both the main app and Autofill -- always one of 2, 5, 10, or 15
+   * (default 10). A settings screen reads this to show the current
+   * choice.
+   */
+  getVaultKeyCacheTtlMinutes(): number;
+
+  /**
+   * Sets the shared vault-key cache TTL. Throws synchronously if
+   * `minutes` isn't one of 2, 5, 10, or 15.
+   */
+  setVaultKeyCacheTtlMinutes(minutes: number): void;
 
   /**
    * Deletes the persisted wrapped vault key AND the underlying Android
