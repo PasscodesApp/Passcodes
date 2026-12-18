@@ -195,11 +195,27 @@ class AutofillUnlockActivity : AppCompatActivity() {
             getString(R.string.autofill_unlock_subtitle)
         }
 
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+        val promptInfoBuilder = BiometricPrompt.PromptInfo.Builder()
             .setTitle(getString(R.string.autofill_unlock_title))
             .setSubtitle(subtitle)
             .setAllowedAuthenticators(if (cryptoObject != null) BIOMETRIC_STRONG else ALLOWED_AUTHENTICATORS)
-            .build()
+
+        // BiometricPrompt requires EITHER DEVICE_CREDENTIAL among the
+        // allowed authenticators (which supplies its own built-in
+        // cancel/fallback) OR an explicit negative button text -- never
+        // neither. The crypto-bound unwrap path above can only ever use
+        // BIOMETRIC_STRONG alone (a Keystore CryptoObject can't combine
+        // with device credential), so it's the one case that needs this
+        // set explicitly. Some OS versions tolerated the omission; Android
+        // 15 throws IllegalArgumentException("Negative text must be set
+        // and non-empty") from the framework's own Builder -- this crashed
+        // the whole Autofill-hosting process on a real Android 15 device
+        // the first time this path actually ran (a fully cold cache).
+        if (cryptoObject != null) {
+            promptInfoBuilder.setNegativeButtonText(getString(R.string.autofill_action_cancel))
+        }
+
+        val promptInfo = promptInfoBuilder.build()
 
         if (cryptoObject != null) {
             prompt.authenticate(promptInfo, cryptoObject)
