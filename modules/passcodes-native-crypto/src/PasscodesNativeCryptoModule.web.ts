@@ -23,6 +23,34 @@ const PasscodesNativeCryptoWeb: PasscodesNativeCryptoModuleInterface = {
     // Nothing is ever stored outside Android native builds; no-op.
   },
 
+  setEncryptionEnabled(): void {
+    // No native Autofill path outside Android; nothing to mirror. The JS
+    // side's own settings-store remains the source of truth here.
+  },
+
+  cacheVaultKey(): void {
+    // No native Autofill path outside Android; no-op.
+  },
+
+  getCachedVaultKey(): string | null {
+    // No native Autofill path outside Android; nothing is ever cached.
+    return null;
+  },
+
+  clearVaultKeyCache(): void {
+    // No native Autofill path outside Android; no-op.
+  },
+
+  getVaultKeyCacheTtlMinutes(): number {
+    // Matches VaultKeyManager's DEFAULT_CACHE_TTL_MINUTES; meaningless
+    // outside Android builds, but a settings screen may still read it.
+    return 10;
+  },
+
+  setVaultKeyCacheTtlMinutes(): void {
+    // No native Autofill path outside Android; no-op.
+  },
+
   async decrypt(): Promise<string> {
     warnAndThrow();
   },

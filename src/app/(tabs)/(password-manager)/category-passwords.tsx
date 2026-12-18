@@ -8,6 +8,7 @@ import {
   useCategoryRepository,
   usePasswordRepository,
 } from "@/contexts/RepositoryContext";
+import { decryptPasswordRow } from "@/features/vault/cipher";
 import { useCategoryActions } from "@/libs/category_actions";
 import { sortPasswords, toggleSortMode, useSortMode } from "@/libs/password_sort";
 import {
@@ -48,14 +49,17 @@ export default function CategoryPasswordsScreen() {
 
   const sortMode = useSortMode();
 
-  const { data: rawPasswordList = [] } = useLiveQuery(
+  // `useLiveQuery` subscribes straight to the Drizzle query builder, so it
+  // bypasses `PasswordRepository`'s own async methods (and the decryption
+  // they do) entirely -- decrypt here instead.
+  const { data: rawRows = [] } = useLiveQuery(
     passwordRepository.observeByCategory(categoryId),
     [categoryId],
   );
 
   const passwordList = useMemo(
-    () => sortPasswords(rawPasswordList, sortMode),
-    [rawPasswordList, sortMode],
+    () => sortPasswords(rawRows.map(decryptPasswordRow), sortMode),
+    [rawRows, sortMode],
   );
 
   const { data: categoryList = [] } = useLiveQuery(

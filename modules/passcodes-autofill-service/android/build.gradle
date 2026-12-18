@@ -26,6 +26,13 @@ dependencies {
   // the folder name of the passcodes-native-database-service module.
   implementation project(':passcodes-native-database-service')
 
+  // Vault encryption primitives (VaultCipher/VaultKeyManager/VaultKeyCache)
+  // so the fill/save paths can decrypt/encrypt username/password/notes
+  // when field-level encryption is on. passcodes-native-database-service
+  // deliberately stays crypto-unaware (it still just reads/writes exactly
+  // what's in the columns) -- all encryption decisions live here instead.
+  implementation project(':passcodes-native-crypto')
+
   implementation "androidx.core:core-ktx:1.19.1"
 
   // Coroutines: replace the executor/Thread plumbing in the Autofill

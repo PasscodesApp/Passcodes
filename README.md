@@ -4,7 +4,7 @@
 > It is just an open source project. And is current under active development.
 > Please, consider using it for fun, and not for real password management. (until, we officially release a stable release, which will be around AUG, 2026)
 >
-> Cuz, **`data is stored unencrypted`.. we're planning to add encryption soon.**
+> Cuz, by default **`data is stored unencrypted`**. Optional encryption for your usernames, passwords and notes is now available in Settings -> Encryption, but it isn't on by default yet and Android Autofill doesn't support it yet either (see `AGENT.md`).
 
 <div align="center">
 
@@ -98,7 +98,7 @@ with a access token in [star-history.com](https://www.star-history.com))
     }
     ```
 - [ ] NON Secret Info Store.
-- [ ] Encryption and Decryption.
+- [x] Encryption and Decryption. (field-level DB encryption for username/password/notes, optional and off by default; Autofill's native path doesn't support it yet)
 - [ ] Backup Manager.
 - [ ] Import/Export Passwords.
 - [ ] Extensivity with custom database.

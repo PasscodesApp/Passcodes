@@ -17,6 +17,7 @@ import com.jeeldobariya.passcodes.autofill.unlock.IdentityUnlockExtras
 import com.jeeldobariya.passcodes.autofill.settings.AutofillPreferences
 import com.jeeldobariya.passcodes.autofill.settings.FillMode
 import com.jeeldobariya.passcodes.autofill.unlock.AutofillUnlockActivity
+import com.jeeldobariya.passcodes.autofill.vault.AutofillVaultCrypto
 import com.jeeldobariya.passcodes.database.PasscodesDatabase
 import com.jeeldobariya.passcodes.database.model.PasswordEntry
 import android.app.PendingIntent
@@ -159,7 +160,22 @@ class PasscodesAutofillService : AutofillService() {
             try {
                 // A locked row never shows or carries the password (it is
                 // re-read by id after unlock), so don't load it at all.
-                selectCredentials(prefs.fillMode, parsed, includePassword = !biometricGateActive).take(MAX_DATASETS)
+                val raw = selectCredentials(prefs.fillMode, parsed, includePassword = !biometricGateActive)
+                if (biometricGateActive) {
+                    // A locked row's presentation only ever reads entry.domain
+                    // (see AutofillPresentationFactory.displayForCredential) —
+                    // username/password are never shown or filled here, they're
+                    // re-read (and decrypted) by id after a real unlock. The
+                    // password column is a blank placeholder in this mode, not
+                    // real ciphertext, so decrypting now would wrongly fail.
+                    raw.take(MAX_DATASETS)
+                } else {
+                    // Decrypts username/password/notes when field-level
+                    // encryption is on; a no-op otherwise. Rows that can't be
+                    // decrypted (no cached vault key, stale key) are dropped
+                    // rather than ever shown/filled as ciphertext.
+                    AutofillVaultCrypto.decryptForDisplay(applicationContext, raw).take(MAX_DATASETS)
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load credentials", e)
                 emptyList()
@@ -243,14 +259,27 @@ class PasscodesAutofillService : AutofillService() {
     }
 
     /**
-     * The biometric gate only activates when BOTH the user wants it
-     * (preference, default off) AND the device can actually satisfy it
-     * (something enrolled). A device with no lock screen security at
-     * all never blocks the user from their own vault — there's nothing
-     * meaningful to gate behind.
+     * Two independent reasons to route a row through the locked/"tap to
+     * unlock" presentation instead of showing it directly:
+     *
+     *  1. The user's own, separate "lock my saved logins" preference
+     *     (`preferenceEnabled`) -- a UX choice, unrelated to encryption.
+     *  2. Encryption is on, nothing is cached right now, but the user HAS
+     *     opted in to biometric Autofill unlock -- see
+     *     [AutofillVaultCrypto.needsUnlockToDecrypt]. Without this,
+     *     Autofill started cold (main app not running) could never warm
+     *     its key cache at all, and would silently offer nothing forever
+     *     even though the user asked it to be able to decrypt.
+     *
+     * Either reason still requires something to actually authenticate
+     * against on this device (biometrics or a device PIN/pattern); with
+     * neither enrolled, this returns false in both cases -- case 1 always
+     * did (the preference becomes moot without a way to gate it), and
+     * case 2 is still safe because [AutofillVaultCrypto]'s own checks
+     * drop/refuse rows with no cached key regardless of how they're shown.
      */
     private fun resolveBiometricGateActive(preferenceEnabled: Boolean): Boolean {
-        if (!preferenceEnabled) return false
+        if (!preferenceEnabled && !AutofillVaultCrypto.needsUnlockToDecrypt(applicationContext)) return false
 
         val canAuthenticate = BiometricManager.from(applicationContext)
             .canAuthenticate(AutofillUnlockActivity.ALLOWED_AUTHENTICATORS)
@@ -464,13 +493,35 @@ class PasscodesAutofillService : AutofillService() {
         val urlHint = buildUrlHint(parsed)
 
         val savedId = try {
-            PasscodesDatabase(applicationContext).savePassword(
-                domain = domain,
-                username = username,
-                password = password,
-                url = urlHint,
-                packageId = packageIdToMerge
-            )
+            val db = PasscodesDatabase(applicationContext)
+            if (AutofillVaultCrypto.isEncryptionEnabled(applicationContext)) {
+                // Username may be ciphertext, so "the same" existing row can't
+                // be found with a SQL match — resolve it (and encrypt the
+                // values to store) ourselves. A null result means no usable
+                // vault key is cached right now: refuse the save rather than
+                // ever writing a plain-text row into an otherwise-encrypted
+                // vault (the safe stopgap).
+                val resolved = AutofillVaultCrypto.prepareSave(applicationContext, db, domain, username, password)
+                resolved?.let {
+                    db.saveResolvedPassword(
+                        existingId = it.existingId,
+                        domain = domain,
+                        username = it.username,
+                        password = it.password,
+                        notes = it.notes,
+                        url = urlHint,
+                        packageId = packageIdToMerge
+                    )
+                }
+            } else {
+                db.savePassword(
+                    domain = domain,
+                    username = username,
+                    password = password,
+                    url = urlHint,
+                    packageId = packageIdToMerge
+                )
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to save credentials", e)
             null

@@ -2,6 +2,7 @@ import Config from "@/config";
 import { RepositoryProvider } from "@/contexts/RepositoryContext";
 import { LockScreen, useAppLock } from "@/features/biometrics";
 import { ToastProvider } from "@/features/toast";
+import { useVaultSession, VaultUnlockScreen } from "@/features/vault";
 import { NavigationBar } from "expo-navigation-bar";
 import { DarkTheme, DefaultTheme, Slot, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -50,9 +51,30 @@ function AppContent() {
   // the background, the unlock prompt) lives in the biometrics feature.
   const { locked, authenticating, message, unlock } = useAppLock();
 
+  // The vault key only ever lives in memory for the current process (see
+  // `src/features/vault`), so whenever encryption is on, each fresh launch
+  // needs the master password again before any screen that might touch
+  // password data is shown.
+  const {
+    needsUnlock,
+    unlocking,
+    error: vaultError,
+    unlock: unlockVault,
+  } = useVaultSession();
+
   if (locked) {
     return (
       <LockScreen onUnlock={unlock} busy={authenticating} message={message} />
+    );
+  }
+
+  if (needsUnlock) {
+    return (
+      <VaultUnlockScreen
+        unlocking={unlocking}
+        error={vaultError}
+        onUnlock={unlockVault}
+      />
     );
   }
 
