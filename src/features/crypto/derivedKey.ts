@@ -147,3 +147,19 @@ export async function deriveKey(password: string, options: DeriveKeyOptions = {}
 export function readDescriptor(payload: string): string {
   return base64Encode(parsePayload(payload).headerBytes);
 }
+
+/**
+ * Wraps an already-derived raw key (e.g. fetched fresh from
+ * `modules/passcodes-native-crypto`'s shared vault-key cache) in a
+ * `DerivedKey`, skipping Argon2id entirely -- the fast path for a key
+ * that's already live somewhere, as opposed to `deriveKey()`, which pays
+ * the full KDF cost from a password. Same descriptor validation as
+ * `deriveKey({ descriptor })`.
+ */
+export function keyFromRawBytes(sodium: Sodium, rawKey: Uint8Array, descriptor: string): DerivedKey {
+  const bytes = base64Decode(descriptor.trim());
+  if (bytes.length !== HEADER_BYTES) {
+    throw new CryptoError('INVALID_INPUT', 'Key descriptor has the wrong length.');
+  }
+  return new DerivedKey(sodium, rawKey, decodeHeader(bytes));
+}

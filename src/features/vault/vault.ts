@@ -47,17 +47,21 @@ export async function unlockVault(password: string): Promise<void> {
     throw new DecryptionError();
   }
 
-  vaultSession.setKey(key);
-
   // Warms the single native, in-memory vault-key cache shared by the main
   // app and Autofill (no-op off Android) so either can decrypt without a
   // fresh prompt for as long as the configured TTL says. No biometric
   // prompt or Keystore involved here -- that's a separate opt-in
   // (storeVaultKey(), from the Encryption settings screen).
   PasscodesNativeCryptoModule.cacheVaultKey(key.exportKeyBase64());
+
+  // The JS side never holds the key itself beyond this point --
+  // `features/vault/cipher.ts` asks native for it fresh on every
+  // decrypt/encrypt. Nothing left to keep this one around for.
+  key.destroy();
+  vaultSession.setUnlocked(true);
 }
 
-/** Wipes the in-memory key. Does not touch anything persisted -- see `features/settings-store`. */
+/** Locks the session. Does not touch anything persisted -- see `features/settings-store`. */
 export function lockVault(): void {
   vaultSession.clear();
   PasscodesNativeCryptoModule.clearVaultKeyCache();
@@ -78,15 +82,19 @@ export function isBiometricAutofillUnlockEnabled(): boolean {
  * (biometric-gated) and persisting it natively -- never the raw key.
  * Shows its own biometric prompt. Requires the vault to already be
  * unlocked, which holds for any screen that can render while encryption
- * is on (see `VaultUnlockScreen` in `src/app/_layout.tsx`).
+ * is on (see `VaultUnlockScreen` in `src/app/_layout.tsx`) -- so the
+ * native cache is guaranteed warm here; the raw key comes from there
+ * rather than from a JS-held key (the JS side no longer holds one -- see
+ * `features/vault/sessionController.ts`).
  */
 export async function enableBiometricAutofillUnlock(): Promise<void> {
-  const key = vaultSession.getKey();
-  if (key === null) {
+  const vaultKeyBase64 = PasscodesNativeCryptoModule.getCachedVaultKey();
+  const descriptor = getEncryptionDescriptor();
+  if (vaultKeyBase64 === null || descriptor === null) {
     throw new Error("The vault must be unlocked first.");
   }
-  await PasscodesNativeCryptoModule.storeVaultKey(key.exportKeyBase64(), key.descriptor);
-  PasscodesNativeCryptoModule.cacheVaultKey(key.exportKeyBase64());
+  await PasscodesNativeCryptoModule.storeVaultKey(vaultKeyBase64, descriptor);
+  PasscodesNativeCryptoModule.cacheVaultKey(vaultKeyBase64);
 }
 
 /** Revokes the natively-stored wrapped key -- Autofill falls back to declining encrypted rows until re-enabled. */

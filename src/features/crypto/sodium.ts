@@ -53,6 +53,7 @@ const REQUIRED: ReadonlyArray<keyof Sodium> = [
 const ARGON2ID13_FALLBACK = 2;
 
 let cached: Promise<Sodium> | undefined;
+let resolved: Sodium | undefined;
 
 /** Loads and initialises libsodium once. A failed load is retried on the next call. */
 export function getSodium(): Promise<Sodium> {
@@ -68,6 +69,7 @@ export function getSodium(): Promise<Sodium> {
           `libsodium binding is missing: ${missing.join(', ')}`,
         );
       }
+      resolved = lib;
       return lib;
     })().catch((error: unknown) => {
       cached = undefined;
@@ -75,6 +77,25 @@ export function getSodium(): Promise<Sodium> {
     });
   }
   return cached;
+}
+
+/**
+ * The already-loaded libsodium instance, for callers that can only work
+ * synchronously (e.g. `features/vault/cipher.ts`'s per-call key fetch).
+ * Safe to call once `getSodium()` has resolved at least once in this
+ * process -- every decrypt/encrypt path that reaches this is downstream of
+ * an `unlockVault()` call, which always awaits `getSodium()` first via
+ * `deriveKey()`.
+ *
+ * @throws CryptoError('UNSUPPORTED_ENVIRONMENT') if libsodium hasn't
+ * finished loading yet -- this would be a real bug (a decrypt reachable
+ * before any unlock), not an expected runtime condition.
+ */
+export function getSodiumSync(): Sodium {
+  if (!resolved) {
+    throw new CryptoError('UNSUPPORTED_ENVIRONMENT', 'libsodium is not loaded yet.');
+  }
+  return resolved;
 }
 
 export function argon2idAlgorithm(sodium: Sodium): number {

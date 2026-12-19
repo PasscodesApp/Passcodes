@@ -1,36 +1,36 @@
 /**
- * The vault session: holds the derived vault key in memory for as long as
- * the app process is alive, and nowhere else. Pure state machine, no
- * React/RN import (same split as `features/biometrics/lockController.ts`)
- * -- `vault.ts` is the runtime glue, `useVaultSession.ts` the hook.
+ * The vault session: tracks whether the vault is unlocked right now, and
+ * nothing else. Pure state machine, no React/RN import (same split as
+ * `features/biometrics/lockController.ts`) -- `vault.ts` is the runtime
+ * glue, `useVaultSession.ts` the hook.
  *
- * There is deliberately no persistence here: killing the app always
- * clears this, and the user must type the master password again (see
- * `VaultUnlockScreen`). That's a real UX cost, accepted for now -- see
- * NEXT.md for the biometric-gated alternative
- * (`modules/passcodes-native-crypto`'s Keystore wrapping) this could use
- * later, Android only, not wired up yet.
+ * This does NOT hold the actual vault key -- that lives only in
+ * `modules/passcodes-native-crypto`'s shared, TTL-bound native cache
+ * (`VaultKeyManager`/`VaultKeyCache`), which the main app and Android
+ * Autofill both read from. `features/vault/cipher.ts` asks native for the
+ * raw key fresh on every decrypt/encrypt rather than holding one here, so
+ * there is exactly one source of truth for "is a usable key live right
+ * now," with one shared TTL. This also means `unlocked` can flip back to
+ * `false` on its own mid-session (not just via `clear()`/app quit) --
+ * `useVaultSession.ts` watches the native cache and does this -- and
+ * `cipher.ts` does the same proactively the moment a decrypt finds the
+ * cache has gone cold.
  */
-import type { DerivedKey } from "@/features/crypto";
-
 export interface VaultSessionState {
-  key: DerivedKey | null;
+  unlocked: boolean;
 }
 
 export interface VaultSession {
   getState(): VaultSessionState;
   subscribe(listener: () => void): () => void;
   isUnlocked(): boolean;
-  /** `null` when locked. Never log or otherwise expose what this returns. */
-  getKey(): DerivedKey | null;
-  /** Takes ownership of `key` -- the session destroys it on `clear()`/`setKey()`. */
-  setKey(key: DerivedKey): void;
-  /** Destroys the held key (if any) and locks the session. */
+  setUnlocked(value: boolean): void;
+  /** Equivalent to `setUnlocked(false)` -- locks the session. */
   clear(): void;
 }
 
 export function createVaultSession(): VaultSession {
-  let state: VaultSessionState = { key: null };
+  let state: VaultSessionState = { unlocked: false };
   const listeners = new Set<() => void>();
 
   function setState(next: VaultSessionState) {
@@ -46,17 +46,14 @@ export function createVaultSession(): VaultSession {
         listeners.delete(listener);
       };
     },
-    isUnlocked: () => state.key !== null,
-    getKey: () => state.key,
-    setKey(key: DerivedKey) {
-      // Replacing an already-set key (shouldn't normally happen) -- destroy
-      // the old one rather than leaking it.
-      state.key?.destroy();
-      setState({ key });
+    isUnlocked: () => state.unlocked,
+    setUnlocked(value: boolean) {
+      if (state.unlocked !== value) {
+        setState({ unlocked: value });
+      }
     },
     clear() {
-      state.key?.destroy();
-      setState({ key: null });
+      setState({ unlocked: false });
     },
   };
 }

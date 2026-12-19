@@ -11,33 +11,63 @@
  *
  * Never log a field value, encrypted or not, anywhere in this file.
  */
-import { isEncryptionEnabled } from "@/features/settings-store";
+import { CryptoError, getSodiumSync, keyFromRawBytes } from "@/features/crypto";
+import { base64Decode } from "@/features/crypto/encoding";
+import { getEncryptionDescriptor, isEncryptionEnabled } from "@/features/settings-store";
 
+import PasscodesNativeCryptoModule from "../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
 import { vaultSession } from "./sessionController";
 
 /**
- * Thrown when encryption is on but the vault session has no key. Should
- * never actually happen in the app: `src/app/_layout.tsx` only renders
- * the rest of the app once the vault is unlocked (see
- * `VaultUnlockScreen`). A defensive check, not an expected code path.
+ * Thrown when encryption is on but no usable vault key is available right
+ * now. This is genuinely reachable: the shared native vault-key cache
+ * (`modules/passcodes-native-crypto`) has a TTL, and this file asks it
+ * fresh on every call rather than holding a key of its own -- so this can
+ * fire mid-session, not just at a cold launch. Whichever call site raises
+ * it has already called `vaultSession.setUnlocked(false)` first, so the
+ * app re-shows `VaultUnlockScreen` immediately rather than leaving the
+ * caller's screen as if nothing happened.
  */
 export class VaultLockedError extends Error {
   constructor() {
     super(
-      "Encryption is on, but the vault isn't unlocked yet. This shouldn't " +
-        "be reachable -- the app unlocks the vault before showing any screen " +
-        "that can call this.",
+      "Encryption is on, but no vault key is available right now (the " +
+        "cache may have expired). The vault needs to be unlocked again.",
     );
     this.name = "VaultLockedError";
   }
 }
 
-function unlockedKeyOrThrow() {
-  const key = vaultSession.getKey();
-  if (key === null) {
+/**
+ * Asks `modules/passcodes-native-crypto`'s shared cache for the raw vault
+ * key, fresh, every call -- this file never holds one of its own (see
+ * `features/vault/sessionController.ts`). Returns an ephemeral `DerivedKey`
+ * built straight from those raw bytes (no Argon2id cost); callers must
+ * `destroy()` it once done, same as any other `DerivedKey`.
+ *
+ * Exported (not just used internally) for the one other place in this
+ * feature that needs a real `DerivedKey` to do its own bulk
+ * encrypt/decrypt loop: `migration.ts`'s `disableEncryption`, which
+ * decrypts every row back to plain text.
+ */
+export function currentVaultKeyOrThrow() {
+  const rawBase64 = PasscodesNativeCryptoModule.getCachedVaultKey();
+  if (rawBase64 === null) {
+    // Relock the UI right away rather than waiting for the next periodic
+    // check in useVaultSession.ts -- whatever screen called this should
+    // see VaultUnlockScreen on its very next render.
+    vaultSession.setUnlocked(false);
     throw new VaultLockedError();
   }
-  return key;
+
+  const descriptor = getEncryptionDescriptor();
+  if (descriptor === null) {
+    // Shouldn't happen: a cached key implies encryption was turned on,
+    // which always records a descriptor alongside it. Defensive only.
+    throw new CryptoError("INVALID_INPUT", "No encryption descriptor is recorded.");
+  }
+
+  return keyFromRawBytes(getSodiumSync(), base64Decode(rawBase64), descriptor);
 }
 
 interface RequiredFields {
@@ -51,13 +81,17 @@ export function decryptPasswordRow<T extends RequiredFields>(row: T): T {
   if (!isEncryptionEnabled()) {
     return row;
   }
-  const key = unlockedKeyOrThrow();
-  return {
-    ...row,
-    username: key.decrypt(row.username),
-    password: key.decrypt(row.password),
-    notes: row.notes === null ? null : key.decrypt(row.notes),
-  };
+  const key = currentVaultKeyOrThrow();
+  try {
+    return {
+      ...row,
+      username: key.decrypt(row.username),
+      password: key.decrypt(row.password),
+      notes: row.notes === null ? null : key.decrypt(row.notes),
+    };
+  } finally {
+    key.destroy();
+  }
 }
 
 /** Inverse of {@link decryptPasswordRow} -- used by `importMany`, where `notes` is always present too. */
@@ -65,13 +99,17 @@ export function encryptPasswordFields<T extends RequiredFields>(fields: T): T {
   if (!isEncryptionEnabled()) {
     return fields;
   }
-  const key = unlockedKeyOrThrow();
-  return {
-    ...fields,
-    username: key.encrypt(fields.username),
-    password: key.encrypt(fields.password),
-    notes: fields.notes === null ? null : key.encrypt(fields.notes),
-  };
+  const key = currentVaultKeyOrThrow();
+  try {
+    return {
+      ...fields,
+      username: key.encrypt(fields.username),
+      password: key.encrypt(fields.password),
+      notes: fields.notes === null ? null : key.encrypt(fields.notes),
+    };
+  } finally {
+    key.destroy();
+  }
 }
 
 interface NewPasswordFields {
@@ -89,15 +127,19 @@ export function encryptNewPasswordFields(input: NewPasswordFields): NewPasswordF
   if (!isEncryptionEnabled()) {
     return input;
   }
-  const key = unlockedKeyOrThrow();
-  const result: NewPasswordFields = {
-    username: key.encrypt(input.username),
-    password: key.encrypt(input.password),
-  };
-  if (input.notes !== undefined) {
-    result.notes = input.notes === null ? null : key.encrypt(input.notes);
+  const key = currentVaultKeyOrThrow();
+  try {
+    const result: NewPasswordFields = {
+      username: key.encrypt(input.username),
+      password: key.encrypt(input.password),
+    };
+    if (input.notes !== undefined) {
+      result.notes = input.notes === null ? null : key.encrypt(input.notes);
+    }
+    return result;
+  } finally {
+    key.destroy();
   }
-  return result;
 }
 
 interface PasswordFieldsPatch {
@@ -111,16 +153,20 @@ export function encryptPasswordFieldsPatch(input: PasswordFieldsPatch): Password
   if (!isEncryptionEnabled()) {
     return input;
   }
-  const key = unlockedKeyOrThrow();
-  const result: PasswordFieldsPatch = {};
-  if (input.username !== undefined) {
-    result.username = key.encrypt(input.username);
+  const key = currentVaultKeyOrThrow();
+  try {
+    const result: PasswordFieldsPatch = {};
+    if (input.username !== undefined) {
+      result.username = key.encrypt(input.username);
+    }
+    if (input.password !== undefined) {
+      result.password = key.encrypt(input.password);
+    }
+    if (input.notes !== undefined) {
+      result.notes = input.notes === null ? null : key.encrypt(input.notes);
+    }
+    return result;
+  } finally {
+    key.destroy();
   }
-  if (input.password !== undefined) {
-    result.password = key.encrypt(input.password);
-  }
-  if (input.notes !== undefined) {
-    result.notes = input.notes === null ? null : key.encrypt(input.notes);
-  }
-  return result;
 }

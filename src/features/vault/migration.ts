@@ -18,6 +18,7 @@ import { setEncryptionState } from "@/features/settings-store";
 import type { PasswordRepository } from "@/repositories/PasswordRepository";
 
 import PasscodesNativeCryptoModule from "../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
+import { currentVaultKeyOrThrow } from "./cipher";
 import { VAULT_CHECKSUM_TEXT } from "./constants";
 import { vaultSession } from "./sessionController";
 import { unlockVault } from "./vault";
@@ -79,17 +80,20 @@ async function enableEncryption(
     descriptor: key.descriptor,
     checksum: key.encrypt(VAULT_CHECKSUM_TEXT),
   });
-  vaultSession.setKey(key); // the session now owns `key`; don't destroy it above this line again.
 
   // Mirror "encryption is on" into native storage so the Android Autofill
   // path can check it without any dependency on expo-sqlite/kv-store's
   // storage layout (no-op off Android), and warm its in-memory key cache
-  // so Autofill can decrypt right away without its own prompt. Neither
-  // call shows a biometric prompt or touches the Keystore -- that only
-  // happens if the user separately opts in to biometric Autofill unlock
-  // (storeVaultKey(), from the Encryption settings screen).
+  // so Autofill -- and the main app itself, which no longer holds a key
+  // of its own (see sessionController.ts) -- can decrypt right away
+  // without a fresh prompt. Neither call shows a biometric prompt or
+  // touches the Keystore -- that only happens if the user separately opts
+  // in to biometric Autofill unlock (storeVaultKey(), from the Encryption
+  // settings screen).
   PasscodesNativeCryptoModule.setEncryptionEnabled(true, key.descriptor);
   PasscodesNativeCryptoModule.cacheVaultKey(key.exportKeyBase64());
+  key.destroy();
+  vaultSession.setUnlocked(true);
 }
 
 async function disableEncryption(
@@ -97,24 +101,23 @@ async function disableEncryption(
   repository: ReencryptableRepository,
 ): Promise<void> {
   // Authenticates against the stored checksum (wrong password throws
-  // DecryptionError) and, on success, loads the key into the session --
-  // reused below instead of re-deriving it a second time.
+  // DecryptionError) and, on success, warms the native vault-key cache --
+  // currentVaultKeyOrThrow() below reads it straight back out rather than
+  // re-deriving the key a second time (the JS side never holds one of its
+  // own -- see sessionController.ts).
   await unlockVault(password);
-  const key = vaultSession.getKey();
-  if (key === null) {
-    // unlockVault() only returns normally after setting a key -- this is
-    // purely a defensive type-narrowing check.
-    throw new Error("Unlocking the vault unexpectedly left it locked.");
+  const key = currentVaultKeyOrThrow();
+  try {
+    await repository.reencryptAll((row) => ({
+      username: key.decrypt(row.username),
+      password: key.decrypt(row.password),
+      notes: row.notes === null ? null : key.decrypt(row.notes),
+    }));
+  } finally {
+    key.destroy();
   }
 
-  await repository.reencryptAll((row) => ({
-    username: key.decrypt(row.username),
-    password: key.decrypt(row.password),
-    notes: row.notes === null ? null : key.decrypt(row.notes),
-  }));
-
-  // Every row is plain text now -- record it as off and drop the key,
-  // it's no longer needed.
+  // Every row is plain text now -- record it as off.
   setEncryptionState({ enabled: false });
   vaultSession.clear();
 
