@@ -49,16 +49,19 @@ internal object AutofillVaultCrypto {
      * the main app isn't running to have warmed it), but the user HAS
      * opted in to biometric Autofill unlock (a wrapped key is stored via
      * [VaultKeyManager.isStored]). This is the one case a real unlock
-     * prompt can actually help: [PasscodesAutofillService] should route
-     * through the locked/"tap to unlock" presentation -- which launches
+     * prompt can actually help -- both callers that check it launch
      * [com.jeeldobariya.passcodes.autofill.unlock.AutofillUnlockActivity]
-     * and does the Keystore unwrap -- even if the user never turned on
-     * the separate, older "lock my saved logins" preference, since
-     * without this there is no way for a cold-started Autofill process to
-     * ever get a key again except by the user reopening the main app.
-     * False whenever there's nothing to unwrap (no opt-in) -- then the
-     * existing safe stopgap (drop the rows) is still correct, since
-     * prompting would have nothing to unlock.
+     * to do the Keystore unwrap, even if the user never turned on the
+     * separate, older "lock my saved logins" preference: [PasscodesAutofillService]
+     * should route a *fill* through the locked/"tap to unlock" presentation
+     * (not yet wired up -- see NEXT.md/task #38), and already does route a
+     * *save* through [com.jeeldobariya.passcodes.autofill.unlock.AutofillSaveUnlock]
+     * this way, since without this there is no way for a cold-started
+     * Autofill process to ever get a key again except by the user
+     * reopening the main app. False whenever there's nothing to unwrap
+     * (no opt-in) -- then the existing safe stopgap (drop the rows /
+     * refuse the save) is still correct, since prompting would have
+     * nothing to unlock.
      */
     fun needsUnlockToDecrypt(context: Context): Boolean =
         isEncryptionEnabled(context) && VaultKeyCache.get() == null && VaultKeyManager.isStored(context)

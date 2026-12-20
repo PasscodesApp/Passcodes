@@ -16,6 +16,7 @@ import com.jeeldobariya.passcodes.autofill.security.DeviceSecurity
 import com.jeeldobariya.passcodes.autofill.unlock.IdentityUnlockExtras
 import com.jeeldobariya.passcodes.autofill.settings.AutofillPreferences
 import com.jeeldobariya.passcodes.autofill.settings.FillMode
+import com.jeeldobariya.passcodes.autofill.unlock.AutofillSaveUnlock
 import com.jeeldobariya.passcodes.autofill.unlock.AutofillUnlockActivity
 import com.jeeldobariya.passcodes.autofill.vault.AutofillVaultCrypto
 import com.jeeldobariya.passcodes.database.PasscodesDatabase
@@ -52,6 +53,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
 import com.jeeldobariya.passcodes.autofill.parser.AutofillRequestParser.AutofillFieldType
@@ -473,7 +475,7 @@ class PasscodesAutofillService : AutofillService() {
         }
     }
 
-    private fun handleSaveRequest(
+    private suspend fun handleSaveRequest(
         parsed: ParsedAutofillRequest,
         username: String,
         password: String,
@@ -495,6 +497,35 @@ class PasscodesAutofillService : AutofillService() {
         val savedId = try {
             val db = PasscodesDatabase(applicationContext)
             if (AutofillVaultCrypto.isEncryptionEnabled(applicationContext)) {
+                // The common case (main app recently unlocked, or Autofill's
+                // own biometric opt-in already warmed it this session) needs
+                // no prompt at all -- prepareSave below just uses whatever's
+                // cached. Only when the cache has actually gone cold AND a
+                // wrapped key is stored do we have anything worth prompting
+                // for (e.g. a brand-new signup form, filled without the main
+                // app ever being opened this session): ask right here,
+                // rather than silently refusing a save the user just
+                // confirmed. No wrapped key stored at all means there's
+                // nothing a prompt could unwrap -- prepareSave's existing
+                // "refuse" stopgap below is still the correct outcome.
+                if (AutofillVaultCrypto.needsUnlockToDecrypt(applicationContext)) {
+                    // Bounded wait: serviceScope is single-threaded
+                    // (limitedParallelism(1)), so an unbounded await() here
+                    // would wedge every future fill/save request if the
+                    // activity's own onDestroy-based cleanup somehow never
+                    // ran (e.g. the hosting process is killed outright).
+                    // Letting the user take their time with the prompt
+                    // itself matters more than a tight timeout, hence the
+                    // generous window.
+                    val unlocked = withTimeoutOrNull(SAVE_UNLOCK_TIMEOUT_MILLIS) {
+                        AutofillSaveUnlock.requestUnlock(applicationContext, domain).await()
+                    } ?: false
+                    if (!unlocked) {
+                        callback.onFailure("Unlock Passcodes to save this")
+                        return
+                    }
+                }
+
                 // Username may be ciphertext, so "the same" existing row can't
                 // be found with a SQL match — resolve it (and encrypt the
                 // values to store) ourselves. A null result means no usable
@@ -585,6 +616,9 @@ class PasscodesAutofillService : AutofillService() {
 
         /** Personal-detail suggestions per screen (on top of saved logins). */
         private const val MAX_IDENTITY_DATASETS = 6
+
+        /** Generous enough for a user to actually authenticate; see the call site's comment for why this is bounded at all. */
+        private const val SAVE_UNLOCK_TIMEOUT_MILLIS = 60_000L
 
         private val requestCodes = AtomicInteger()
     }
