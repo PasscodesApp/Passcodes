@@ -28,7 +28,12 @@ import {
 import FontAwesome6 from "@react-native-vector-icons/fontawesome6";
 import { useMemo, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
-import { Button, Card, Switch, useTheme } from "react-native-paper";
+import { Button, Card, SegmentedButtons, Switch, useTheme } from "react-native-paper";
+
+import PasscodesNativeCryptoModule from "../../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
+
+/** Must match `VaultKeyManager.ALLOWED_CACHE_TTL_MINUTES` (Kotlin) exactly. */
+const CACHE_TTL_OPTIONS = [2, 5, 10, 15] as const;
 
 function describeApplyError(error: unknown): string {
   if (error instanceof CryptoError && error.code === "DECRYPTION_FAILED") {
@@ -89,6 +94,23 @@ export default function EncryptionSettingsScreen() {
     } finally {
       setBiometricAutofillBusy(false);
     }
+  }
+
+  // How long the shared native vault-key cache (modules/passcodes-native-crypto)
+  // stays warm before the main app or Autofill need a fresh unlock --
+  // whichever unlocks it first (biometrics or master password) covers both
+  // for this same window. Read directly from native (synchronous), same
+  // pattern as biometricAutofillEnabled above.
+  const [cacheTtlRefreshKey, setCacheTtlRefreshKey] = useState(0);
+  const cacheTtlMinutes = useMemo(
+    () => (Platform.OS === "android" ? PasscodesNativeCryptoModule.getVaultKeyCacheTtlMinutes() : 10),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cacheTtlRefreshKey is a deliberate manual recompute trigger, not a real dependency
+    [cacheTtlRefreshKey],
+  );
+
+  function setCacheTtlMinutes(minutes: number) {
+    PasscodesNativeCryptoModule.setVaultKeyCacheTtlMinutes(minutes);
+    setCacheTtlRefreshKey((key) => key + 1);
   }
 
   const pendingChange = desiredEnabled !== enabled;
@@ -266,6 +288,33 @@ export default function EncryptionSettingsScreen() {
           >
             Apply settings
           </Button>
+        ) : null}
+
+        {enabled && !pendingChange && Platform.OS === "android" ? (
+          <Card>
+            <Card.Content style={{ gap: 12 }}>
+              <View>
+                <Text variant="titleMedium">Stay unlocked for</Text>
+                <Text
+                  variant="bodySmall"
+                  style={{ color: theme.colors.onSurfaceVariant }}
+                >
+                  How long the app -- and Autofill -- can use your vault key
+                  after it's last unlocked (by biometrics or your master
+                  password) before asking again.
+                </Text>
+              </View>
+
+              <SegmentedButtons
+                value={String(cacheTtlMinutes)}
+                onValueChange={(value) => setCacheTtlMinutes(Number(value))}
+                buttons={CACHE_TTL_OPTIONS.map((minutes) => ({
+                  value: String(minutes),
+                  label: `${minutes} min`,
+                }))}
+              />
+            </Card.Content>
+          </Card>
         ) : null}
 
         {enabled && !pendingChange && Platform.OS === "android" ? (
