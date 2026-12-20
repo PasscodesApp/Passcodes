@@ -10,6 +10,10 @@ interface VaultUnlockScreenProps {
   unlocking: boolean;
   error: string | null;
   onUnlock: (password: string) => void;
+  /** Whether a biometric shortcut is available right now (see `useVaultSession`). */
+  biometricAvailable?: boolean;
+  unlockingWithBiometrics?: boolean;
+  onUnlockWithBiometrics?: () => void;
 }
 
 /**
@@ -18,11 +22,22 @@ interface VaultUnlockScreenProps {
  * and `useVaultSession`). Parallel to `features/biometrics`'s
  * `LockScreen`, but for the vault key rather than the device biometric
  * gate -- both can be shown, in either order, if both are on.
+ *
+ * The master password field is always available, even when biometrics
+ * are offered too: biometrics here are a shortcut around typing the
+ * password (reusing the same Keystore-wrapped key Autofill already uses),
+ * never the only way in. `useVaultSession` already tries biometrics once,
+ * automatically, the moment this screen is needed -- the button below is
+ * only for retrying after a cancel/failure, so it doesn't pop the system
+ * prompt again on every re-render.
  */
 export default function VaultUnlockScreen({
   unlocking,
   error,
   onUnlock,
+  biometricAvailable = false,
+  unlockingWithBiometrics = false,
+  onUnlockWithBiometrics,
 }: VaultUnlockScreenProps) {
   const [password, setPassword] = useState("");
 
@@ -58,10 +73,21 @@ export default function VaultUnlockScreen({
           mode="elevated"
           onPress={() => onUnlock(password)}
           loading={unlocking}
-          disabled={unlocking || !password}
+          disabled={unlocking || unlockingWithBiometrics || !password}
         >
           Unlock
         </Button>
+
+        {biometricAvailable && (
+          <Button
+            mode="text"
+            onPress={onUnlockWithBiometrics}
+            loading={unlockingWithBiometrics}
+            disabled={unlocking || unlockingWithBiometrics}
+          >
+            Use biometrics instead
+          </Button>
+        )}
 
         <Text variant="bodySmall" style={{ textAlign: "center" }}>
           There&apos;s no password recovery. If you forgot it, this data

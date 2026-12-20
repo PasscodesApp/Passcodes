@@ -60,6 +60,9 @@ function AppContent() {
     unlocking,
     error: vaultError,
     unlock: unlockVault,
+    biometricAvailable,
+    unlockingWithBiometrics,
+    unlockWithBiometrics,
   } = useVaultSession();
 
   if (locked) {
@@ -74,6 +77,9 @@ function AppContent() {
         unlocking={unlocking}
         error={vaultError}
         onUnlock={unlockVault}
+        biometricAvailable={biometricAvailable}
+        unlockingWithBiometrics={unlockingWithBiometrics}
+        onUnlockWithBiometrics={unlockWithBiometrics}
       />
     );
   }

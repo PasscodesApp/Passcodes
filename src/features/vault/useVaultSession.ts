@@ -1,6 +1,6 @@
 import { CryptoError } from "@/features/crypto";
 import { useIsEncryptionEnabled } from "@/features/settings-store";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 
 import PasscodesNativeCryptoModule from "../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
@@ -71,11 +71,66 @@ export function useVaultSession() {
     }
   }, []);
 
+  const needsUnlock = encryptionEnabled && !unlocked;
+
+  // Biometric unlock reuses the exact same Keystore-wrapped key Autofill
+  // already uses (storeVaultKey(), the "Use biometrics to unlock Autofill"
+  // toggle in Encryption settings) -- a separate, Keystore-bound mechanism
+  // from `features/biometrics`'s app-level lock screen (PIN/pattern/
+  // password/biometric, no key material involved). If a key is stored,
+  // biometric hardware was available and enrolled at opt-in time; if it
+  // later regresses (removed, screen lock cleared), the native side
+  // rejects with ERR_KEY_INVALIDATED and revokes the stored key itself,
+  // so `isVaultKeyStored()` naturally goes back to `false` on the very
+  // next check below -- nothing extra to clean up here.
+  const biometricAvailable =
+    Platform.OS === "android" && needsUnlock && PasscodesNativeCryptoModule.isVaultKeyStored();
+
+  const [unlockingWithBiometrics, setUnlockingWithBiometrics] = useState(false);
+
+  const unlockWithBiometrics = useCallback(async () => {
+    if (Platform.OS !== "android") return;
+    setUnlockingWithBiometrics(true);
+    try {
+      const { vaultKeyBase64 } = await PasscodesNativeCryptoModule.unlockVaultKey();
+      PasscodesNativeCryptoModule.cacheVaultKey(vaultKeyBase64);
+      vaultSession.setUnlocked(true);
+    } catch {
+      // Cancelled, lockout, no longer enrolled, or any other failure --
+      // fail closed and quietly leave the master password field working.
+      // No alarming message: biometrics are just an optional shortcut
+      // here, never the only way in.
+    } finally {
+      setUnlockingWithBiometrics(false);
+    }
+  }, []);
+
+  // Try biometrics once, automatically, the instant the vault needs
+  // unlocking ("app opens -> asks biometric"). Only once per lock -- the
+  // user can retry manually (see VaultUnlockScreen) if they cancel or it
+  // fails, rather than being re-prompted on every render.
+  const triedBiometricsRef = useRef(false);
+  useEffect(() => {
+    if (!needsUnlock) {
+      triedBiometricsRef.current = false; // reset for the next time it's needed
+      return;
+    }
+    if (triedBiometricsRef.current || !biometricAvailable) {
+      return;
+    }
+    triedBiometricsRef.current = true;
+    void unlockWithBiometrics();
+  }, [needsUnlock, biometricAvailable, unlockWithBiometrics]);
+
   return {
     /** The rest of the app should stay hidden behind `VaultUnlockScreen` while this is true. */
-    needsUnlock: encryptionEnabled && !unlocked,
+    needsUnlock,
     unlocking,
     error,
     unlock,
+    /** Whether a biometric shortcut is available (Android, opted in to biometric Autofill unlock, vault currently locked). */
+    biometricAvailable,
+    unlockingWithBiometrics,
+    unlockWithBiometrics,
   };
 }

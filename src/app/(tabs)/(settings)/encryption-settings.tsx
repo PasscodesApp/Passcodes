@@ -280,17 +280,18 @@ export default function EncryptionSettingsScreen() {
               >
                 <View style={{ flex: 1, paddingRight: 12 }}>
                   <Text variant="titleMedium">
-                    Use biometrics to unlock Autofill
+                    Unlock with biometrics
                   </Text>
                   <Text
                     variant="bodySmall"
                     style={{ color: theme.colors.onSurfaceVariant }}
                   >
-                    Lets Android Autofill (outside this app) decrypt and save
-                    your real usernames, passwords and notes, gated by your
-                    fingerprint or face instead of this app&apos;s master
-                    password. Off by default: without it, Autofill won&apos;t
-                    offer or save encrypted logins at all.
+                    Lets this app -- and Android Autofill outside it -- decrypt
+                    and save your real usernames, passwords and notes, gated by
+                    your fingerprint or face instead of your master password.
+                    Off by default: without it, you&apos;ll always need the
+                    master password here, and Autofill won&apos;t offer or save
+                    encrypted logins at all.
                   </Text>
                 </View>
 
@@ -322,7 +323,7 @@ export default function EncryptionSettingsScreen() {
               style={{ color: theme.colors.onSurfaceVariant, flex: 1 }}
             >
               {Platform.OS === "android"
-                ? "Android Autofill only decrypts/saves real values while “Use biometrics to unlock Autofill” above is on. Otherwise, while encryption is on, Autofill won’t offer or save logins outside this app at all -- it never shows or stores encrypted text as a real value."
+                ? "Android Autofill only decrypts/saves real values while “Unlock with biometrics” above is on. Otherwise, while encryption is on, Autofill won’t offer or save logins outside this app at all -- it never shows or stores encrypted text as a real value."
                 : "Autofill encryption support is Android only. While encryption is on, use the app itself for your usernames, passwords and notes."}
             </Text>
           </Card.Content>
