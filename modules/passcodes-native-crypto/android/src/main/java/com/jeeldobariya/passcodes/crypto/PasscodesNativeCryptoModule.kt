@@ -28,7 +28,9 @@ import javax.crypto.Cipher
  * RN app calls when the user turns biometric unlock on/off, and what a
  * test screen can use to prove the whole
  * wrap -> persist -> biometric unwrap -> encrypt/decrypt chain works end
- * to end.
+ * to end. `isBiometricHardwareAvailable` is the proactive counterpart:
+ * RN calls it to decide whether to even offer the toggle, rather than
+ * only finding out via a rejected promise after the user already tried.
  *
  * `encrypt`/`decrypt`/`encryptWithStoredKey`/`decryptWithStoredKey` are
  * also exactly what the production Autofill/Autosave native path calls --
@@ -54,6 +56,18 @@ class PasscodesNativeCryptoModule : Module() {
     Function("isVaultKeyStored") {
       val context = appContext.reactContext ?: return@Function false
       VaultKeyManager.isStored(context)
+    }
+
+    // Whether this device could show a BIOMETRIC_STRONG prompt right now
+    // at all -- hardware present AND something enrolled. Synchronous and
+    // needs only a Context (unlike authenticateAndRun's check, this never
+    // shows a prompt or touches the stored key), so RN can gate the
+    // "Unlock with biometrics" toggle *before* the user tries it, instead
+    // of only ever finding out via an ERR_BIOMETRIC_UNAVAILABLE rejection
+    // from storeVaultKey/unlockVaultKey after the fact.
+    Function("isBiometricHardwareAvailable") {
+      val context = appContext.reactContext ?: return@Function false
+      BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
     }
 
     // Mirrors the JS-side "is field-level encryption on" setting so the

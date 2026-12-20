@@ -77,6 +77,42 @@ export function isBiometricAutofillUnlockEnabled(): boolean {
 }
 
 /**
+ * Whether this device could even show a biometric prompt right now --
+ * hardware present AND something enrolled. Checked before offering
+ * "Unlock with biometrics" at all (so the toggle isn't offered only to
+ * fail), and re-checked afterwards to notice if enrollment was removed
+ * entirely while the opt-in was already on (see
+ * `cleanUpBiometricUnlockIfUnavailable` below) -- the Keystore key itself
+ * only auto-invalidates when biometrics *change* (new enrollment,
+ * screen lock cleared), not when they're removed outright.
+ */
+export function isBiometricHardwareAvailable(): boolean {
+  return PasscodesNativeCryptoModule.isBiometricHardwareAvailable();
+}
+
+/**
+ * Revokes the stored vault key and reports whether it actually needed
+ * to, for whenever biometric unlock is on but hardware/enrollment has
+ * since gone away entirely. Unlike re-enrolling a *different* biometric
+ * or clearing the screen lock -- both of which invalidate the Android
+ * Keystore key itself, so the native side already revokes and cleans up
+ * on the very next use (see `useVaultSession.ts`) -- removing all
+ * enrollment just makes `canAuthenticate` fail before the Keystore key
+ * is ever touched, so nothing revokes it on its own. Call this once
+ * `isBiometricAutofillUnlockEnabled() && !isBiometricHardwareAvailable()`
+ * is noticed (Settings screen on focus, or a biometric unlock attempt
+ * that fails with ERR_BIOMETRIC_UNAVAILABLE) so the opt-in's state
+ * matches reality instead of silently failing forever.
+ */
+export function cleanUpBiometricUnlockIfUnavailable(): boolean {
+  if (!isBiometricAutofillUnlockEnabled() || isBiometricHardwareAvailable()) {
+    return false;
+  }
+  disableBiometricAutofillUnlock();
+  return true;
+}
+
+/**
  * Lets Android Autofill decrypt/encrypt saved logins without the main app
  * running, by wrapping the current vault key with the device's Keystore
  * (biometric-gated) and persisting it natively -- never the raw key.
@@ -97,8 +133,17 @@ export async function enableBiometricAutofillUnlock(): Promise<void> {
   PasscodesNativeCryptoModule.cacheVaultKey(vaultKeyBase64);
 }
 
-/** Revokes the natively-stored wrapped key -- Autofill falls back to declining encrypted rows until re-enabled. */
+/**
+ * Revokes the natively-stored wrapped key -- Autofill (and the main
+ * app's own biometric shortcut) fall back to declining/re-prompting
+ * once the shared cache next goes cold, until re-enabled. Deliberately
+ * does NOT clear the shared `VaultKeyCache` itself: since task #33 that
+ * cache is the one source of truth for whether *this* vault session is
+ * currently unlocked, not just an Autofill convenience, so wiping it
+ * here would instantly relock the main app the moment this opt-in is
+ * turned off -- even though the vault itself is still unlocked and the
+ * master password still works exactly as before.
+ */
 export function disableBiometricAutofillUnlock(): void {
   PasscodesNativeCryptoModule.revokeVaultKey();
-  PasscodesNativeCryptoModule.clearVaultKeyCache();
 }

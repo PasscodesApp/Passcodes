@@ -20,13 +20,16 @@ import { isEncryptionEnabled, useIsEncryptionEnabled } from "@/features/settings
 import { useToast } from "@/features/toast";
 import {
   applyEncryptionSettings,
+  cleanUpBiometricUnlockIfUnavailable,
   disableBiometricAutofillUnlock,
   enableBiometricAutofillUnlock,
   isBiometricAutofillUnlockEnabled,
+  isBiometricHardwareAvailable,
   MIN_MASTER_PASSWORD_LENGTH,
 } from "@/features/vault";
 import FontAwesome6 from "@react-native-vector-icons/fontawesome6";
-import { useMemo, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { Button, Card, SegmentedButtons, Switch, useTheme } from "react-native-paper";
 
@@ -95,6 +98,34 @@ export default function EncryptionSettingsScreen() {
       setBiometricAutofillBusy(false);
     }
   }
+
+  // Whether this device could show a biometric prompt at all right now
+  // (hardware present AND something enrolled) -- checked up front so the
+  // switch above is disabled instead of being offered only to fail.
+  // Recomputed on mount and whenever this screen regains focus, since
+  // enrollment is changed in system settings, outside this app.
+  const [biometricHardwareRefreshKey, setBiometricHardwareRefreshKey] = useState(0);
+  const biometricHardwareAvailable = useMemo(
+    () => Platform.OS === "android" && isBiometricHardwareAvailable(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- biometricHardwareRefreshKey is a deliberate manual recompute trigger, not a real dependency
+    [biometricHardwareRefreshKey],
+  );
+
+  // Re-check on focus, and if the opt-in was left on but all enrollment
+  // has since been removed outright (not just replaced -- that case
+  // already self-heals, see useVaultSession.ts), clean it up here rather
+  // than leaving a toggle that reads "on" but silently fails every time.
+  useFocusEffect(
+    useCallback(() => {
+      setBiometricHardwareRefreshKey((key) => key + 1);
+      if (Platform.OS === "android" && cleanUpBiometricUnlockIfUnavailable()) {
+        setBiometricAutofillRefreshKey((key) => key + 1);
+        setBiometricAutofillError(
+          "Turned off: no fingerprint or face is set up on this device anymore. Your master password still works as always.",
+        );
+      }
+    }, []),
+  );
 
   // How long the shared native vault-key cache (modules/passcodes-native-crypto)
   // stays warm before the main app or Autofill need a fresh unlock --
@@ -347,9 +378,18 @@ export default function EncryptionSettingsScreen() {
                 <Switch
                   value={biometricAutofillEnabled}
                   onValueChange={toggleBiometricAutofillUnlock}
-                  disabled={biometricAutofillBusy}
+                  disabled={
+                    biometricAutofillBusy ||
+                    (!biometricAutofillEnabled && !biometricHardwareAvailable)
+                  }
                 />
               </View>
+              {!biometricAutofillEnabled && !biometricHardwareAvailable ? (
+                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                  No fingerprint or face is set up on this device. Set one up
+                  in your device&apos;s settings to use this.
+                </Text>
+              ) : null}
               {biometricAutofillError ? (
                 <Text variant="bodySmall" style={{ color: theme.colors.error }}>
                   {biometricAutofillError}

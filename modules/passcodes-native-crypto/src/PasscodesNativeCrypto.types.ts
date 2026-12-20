@@ -16,6 +16,18 @@ export interface PasscodesNativeCryptoModuleInterface {
   isVaultKeyStored(): boolean;
 
   /**
+   * Whether this device could show a biometric prompt right now at all --
+   * hardware present AND something enrolled (BIOMETRIC_STRONG only, same
+   * class storeVaultKey/unlockVaultKey require). Synchronous, needs no
+   * Activity, and never touches a stored key, so callers can check this
+   * before offering a biometric-unlock toggle rather than letting the
+   * user turn it on and only finding out via an
+   * ERR_BIOMETRIC_UNAVAILABLE rejection afterwards. Always `false` off
+   * Android.
+   */
+  isBiometricHardwareAvailable(): boolean;
+
+  /**
    * Mirrors the JS-side "is field-level encryption on" setting
    * (`features/settings-store`) into native storage, so the Autofill
    * path can check it without any dependency on expo-sqlite/kv-store's

@@ -5,7 +5,7 @@ import { AppState, Platform } from "react-native";
 
 import PasscodesNativeCryptoModule from "../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
 import { vaultSession } from "./sessionController";
-import { unlockVault } from "./vault";
+import { cleanUpBiometricUnlockIfUnavailable, unlockVault } from "./vault";
 
 /** How often to check the native vault-key cache while the app is foregrounded. Cheap -- one sync native call. */
 const CACHE_LIVENESS_POLL_MS = 20_000;
@@ -79,10 +79,15 @@ export function useVaultSession() {
   // from `features/biometrics`'s app-level lock screen (PIN/pattern/
   // password/biometric, no key material involved). If a key is stored,
   // biometric hardware was available and enrolled at opt-in time; if it
-  // later regresses (removed, screen lock cleared), the native side
-  // rejects with ERR_KEY_INVALIDATED and revokes the stored key itself,
-  // so `isVaultKeyStored()` naturally goes back to `false` on the very
-  // next check below -- nothing extra to clean up here.
+  // later regresses by being *replaced* (a new fingerprint enrolled, the
+  // screen lock cleared), the Keystore key itself is invalidated and the
+  // native side rejects with ERR_KEY_INVALIDATED and revokes the stored
+  // key itself, so `isVaultKeyStored()` naturally goes back to `false` on
+  // the very next check below. If instead all enrollment is simply
+  // *removed* (no replacement), the Keystore key is still technically
+  // valid -- `canAuthenticate` just refuses before it's ever touched, so
+  // nothing revokes it on its own; `unlockWithBiometrics` below handles
+  // that case (ERR_BIOMETRIC_UNAVAILABLE) explicitly.
   const biometricAvailable =
     Platform.OS === "android" && needsUnlock && PasscodesNativeCryptoModule.isVaultKeyStored();
 
@@ -95,11 +100,19 @@ export function useVaultSession() {
       const { vaultKeyBase64 } = await PasscodesNativeCryptoModule.unlockVaultKey();
       PasscodesNativeCryptoModule.cacheVaultKey(vaultKeyBase64);
       vaultSession.setUnlocked(true);
-    } catch {
+    } catch (e) {
       // Cancelled, lockout, no longer enrolled, or any other failure --
       // fail closed and quietly leave the master password field working.
       // No alarming message: biometrics are just an optional shortcut
       // here, never the only way in.
+      if ((e as { code?: string } | null)?.code === "ERR_BIOMETRIC_UNAVAILABLE") {
+        // All enrollment was removed outright (not replaced) -- the
+        // Keystore key itself is still valid, so nothing revokes it on
+        // its own (see the comment on biometricAvailable above). Revoke
+        // it here so the opt-in stops silently failing forever and
+        // Settings reflects reality the next time it's opened.
+        cleanUpBiometricUnlockIfUnavailable();
+      }
     } finally {
       setUnlockingWithBiometrics(false);
     }

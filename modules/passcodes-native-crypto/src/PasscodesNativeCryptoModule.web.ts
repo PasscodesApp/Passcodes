@@ -19,6 +19,11 @@ const PasscodesNativeCryptoWeb: PasscodesNativeCryptoModuleInterface = {
     return false;
   },
 
+  isBiometricHardwareAvailable(): boolean {
+    // No biometric-gated Keystore path outside Android; never offer it.
+    return false;
+  },
+
   revokeVaultKey(): void {
     // Nothing is ever stored outside Android native builds; no-op.
   },

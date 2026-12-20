@@ -19,9 +19,11 @@ export {
 } from "./migration";
 export { useVaultSession } from "./useVaultSession";
 export {
+  cleanUpBiometricUnlockIfUnavailable,
   disableBiometricAutofillUnlock,
   enableBiometricAutofillUnlock,
   isBiometricAutofillUnlockEnabled,
+  isBiometricHardwareAvailable,
   isVaultUnlocked,
   lockVault,
   VaultNotSetUpError,
