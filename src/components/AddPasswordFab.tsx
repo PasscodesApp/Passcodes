@@ -1,13 +1,8 @@
+import { FAB_MARGIN } from "@/libs/fab_layout";
 import { useIsSelecting } from "@/libs/selection_store";
-import FontAwesome6 from "@react-native-vector-icons/fontawesome6/static";
+import { FAB } from "@rootnative/components/fab";
 import { router } from "expo-router";
 import { memo, useCallback } from "react";
-import { FAB } from "react-native-paper";
-
-// Module level => stable identity, the FAB never re-renders because of it.
-const PlusIcon = ({ size, color }: { size: number; color: string }) => (
-  <FontAwesome6 name="plus" size={size} color={color} iconStyle="solid" />
-);
 
 /**
  * "Add password" FAB. `categoryId` (a number, or null for Uncategorized)
@@ -33,13 +28,9 @@ function AddPasswordFab({ categoryId }: { categoryId: number | null }) {
 
   return (
     <FAB
-      style={{
-        position: "absolute",
-        bottom: 35,
-        right: 35,
-      }}
-      aria-label="Add password"
-      icon={PlusIcon}
+      style={{ position: "absolute", bottom: FAB_MARGIN, right: FAB_MARGIN }}
+      icon="plus"
+      accessibilityLabel="Add password"
       onPress={handlePress}
     />
   );

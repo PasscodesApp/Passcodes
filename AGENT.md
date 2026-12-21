@@ -52,7 +52,7 @@ file disagree, **the code wins**: fix this file in the same PR.
 | Framework | Expo SDK `~58`, React Native `0.88.1`, React `19.3.0`, **React Compiler enabled** (`experiments.reactCompiler`) |
 | Language | TypeScript `~6.0.3`, very strict (see 8), Kotlin for native Android |
 | Routing | `expo-router` `~58`, file-based, **typed routes** on (`experiments.typedRoutes`) |
-| UI | `react-native-paper` `6.0.0-alpha.2` (Material), FontAwesome 6 icons (`@react-native-vector-icons/fontawesome6/static`), `@shopify/flash-list` 2.x for long lists, `react-native-reanimated` 4.x |
+| UI | Root Native (`@rootnative/components` + `@rootnative/core` `0.1.4`, MD3, palette and icon resolver in `libs/theme.tsx`) with Material Design Icons (`@react-native-vector-icons/material-design-icons/static`). Screens not moved yet still use `react-native-paper` `6.0.0-alpha.5` and FontAwesome 6 (`redesign/PLAN.md`, phase 3). `@shopify/flash-list` 2.x for long lists, `react-native-reanimated` 4.x |
 | Data | `drizzle-orm` `^0.45` + `expo-sqlite` (live queries via `useLiveQuery`), `drizzle-kit` for migrations |
 | Key-value settings | `expo-sqlite/kv-store` (sync reads, async writes) |
 | Security | `expo-local-authentication` (biometrics / device credential), `expo-screen-capture`, `react-native-libsodium` (encryption, secure random) |
@@ -105,7 +105,7 @@ modules/
 src/
   config.ts                app name, version, build numbers, DB name, social links
   app/                     expo-router routes (see 6.3)
-  components/              reusable UI (Screen, SecureTextField, PasswordItemCard, lists, FABs, dialogs, ...)
+  components/              reusable UI (Screen, SecureTextField, PasswordListItem, PasswordListAppBar, lists, FABs, dialogs, ...)
   contexts/                RepositoryContext (repos), ToastContext (toasts)
   db/                      schema.ts, provider.tsx (open+migrate), drizzle/ (SQL + snapshots + migrations.js),
                            exportDatabase.ts (raw .db export for recovery)
@@ -122,8 +122,10 @@ src/
 `src/app/_layout.tsx`:
 
 ```
-ThemeProvider (light/dark from system)
- -> PaperProvider
+Root Native ThemeProvider (light/dark from system, palette + icon resolver from libs/theme.tsx)
+ -> PortalHost (Root Native overlays: dialogs, sheets, menus, tooltips)
+ -> navigation ThemeProvider (same palette)
+ -> PaperProvider (same palette; until the last screen leaves Paper)
    -> RepositoryProvider(dbName = "master.db")
         -> DrizzleDatabaseProvider (src/db/provider.tsx)
              opens DB (openDatabaseSync, WAL change listener on)
@@ -252,7 +254,7 @@ Pattern to preserve: format, analysis and service modules import **no React Nati
 `application_ids.ts` (parse/validate package names), `timestamp_unixepoch_utils.ts` (epoch-seconds helpers), `safe_area.ts` (the single place to tune safe-area), `withSQLiteDatabase.ts`, `room_drizzle_migration.ts` + `data_recovery_test_db_mess.ts` (legacy data recovery), selection/home-layout stores, category hooks.
 
 ### 7.10 Safe area
-Every screen should render inside `components/Screen.tsx`, which reads `libs/safe_area.ts`. Change numbers there, not per screen. (A few older screens still use `SafeAreaView` directly.)
+Every screen should render inside `components/Screen.tsx`, which reads `libs/safe_area.ts`. Change numbers there, not per screen. (A few older screens still use `SafeAreaView` directly.) A screen that draws its own Root Native `AppBar` uses `edges={SAFE_AREA.appBarEdges}` and gives the bar `insetTop`, so the bar paints the status bar area.
 
 ## 8. Code conventions
 

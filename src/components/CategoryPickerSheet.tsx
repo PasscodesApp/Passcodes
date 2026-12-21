@@ -26,7 +26,7 @@ type CategoryPickerSheetProps = {
  * categories are created from the home screen).
  *
  * Shared by the Category field (Add / Edit password) and by "Move" in the
- * multi-select bar.
+ * selection app bar.
  *
  * Uses React Native's `Modal` because Paper's Portal renders underneath the
  * native formSheet of the Add screen.

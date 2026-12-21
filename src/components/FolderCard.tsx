@@ -1,9 +1,10 @@
-import Text from "@/components/Text";
 import type { FolderData } from "@/libs/category_groups";
-import FontAwesome6 from "@react-native-vector-icons/fontawesome6/static";
+import { Icon } from "@rootnative/components/icon";
+import { IconButton } from "@rootnative/components/icon-button";
+import { Typography } from "@rootnative/components/typography";
+import { useTheme } from "@rootnative/core";
 import { memo } from "react";
-import { Pressable } from "react-native";
-import { useTheme } from "react-native-paper";
+import { Pressable, StyleSheet, View } from "react-native";
 
 type FolderCardProps = {
   folder: FolderData;
@@ -11,49 +12,120 @@ type FolderCardProps = {
   onOpenActions: (category: { id: number; name: string }) => void;
 };
 
-/** One folder tile: tap = open, long press = rename / delete. */
+/** One folder tile: tap = open; the ⋮ button or a long press = rename / delete. */
 function FolderCard({ folder, onOpen, onOpenActions }: FolderCardProps) {
-  const theme = useTheme();
+  const { colors, shape, stateLayer } = useTheme();
   const { categoryId, name, count } = folder;
+
+  // Uncategorized can't be renamed or deleted.
+  const openActions =
+    categoryId === null
+      ? undefined
+      : () => onOpenActions({ id: categoryId, name });
 
   return (
     <Pressable
       onPress={() => onOpen(categoryId)}
-      onLongPress={
-        categoryId === null
-          ? undefined // Uncategorized can't be renamed / deleted
-          : () => onOpenActions({ id: categoryId, name })
-      }
+      onLongPress={openActions}
       accessibilityRole="button"
       accessibilityLabel={`${name}, ${count} ${count === 1 ? "password" : "passwords"}`}
-      accessibilityHint={
-        categoryId === null ? undefined : "Long press for rename and delete"
-      }
-      style={{
-        flex: 1,
-        margin: 2,
-        gap: 8,
-        backgroundColor: theme.colors.surface,
-        borderRadius: 16,
-        padding: 16,
-      }}
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.surfaceContainer,
+          borderRadius: shape.cornerLarge,
+        },
+      ]}
     >
-      <FontAwesome6
-        name="folder"
-        size={28}
-        color={theme.colors.primary}
-        iconStyle="solid"
-      />
+      {({ pressed }) => (
+        <>
+          <View style={styles.top}>
+            <View
+              style={[
+                styles.badge,
+                {
+                  backgroundColor:
+                    categoryId === null
+                      ? colors.surfaceContainerHighest
+                      : colors.primaryContainer,
+                  borderRadius: shape.cornerMedium,
+                },
+              ]}
+            >
+              <Icon
+                source={categoryId === null ? "folder-outline" : "folder"}
+                size={24}
+                color={
+                  categoryId === null
+                    ? colors.onSurfaceVariant
+                    : colors.onPrimaryContainer
+                }
+              />
+            </View>
 
-      <Text variant="titleMedium" numberOfLines={1}>
-        {name}
-      </Text>
+            {openActions ? (
+              <IconButton
+                variant="standard"
+                icon="dots-vertical"
+                accessibilityLabel={`Actions for ${name}`}
+                onPress={openActions}
+              />
+            ) : null}
+          </View>
 
-      <Text style={{ fontSize: 12, color: theme.colors.onSurfaceVariant }}>
-        {count} {count === 1 ? "password" : "passwords"}
-      </Text>
+          <View style={styles.text}>
+            <Typography variant="titleMedium" numberOfLines={1}>
+              {name}
+            </Typography>
+
+            <Typography variant="bodyMedium" color="onSurfaceVariant">
+              {count} {count === 1 ? "password" : "passwords"}
+            </Typography>
+          </View>
+
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: colors.onSurface,
+                opacity: pressed ? stateLayer.pressedOpacity : 0,
+              },
+            ]}
+          />
+        </>
+      )}
     </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  card: {
+    flex: 1,
+    margin: 4,
+    minHeight: 128,
+    padding: 16,
+    paddingEnd: 4,
+    paddingTop: 12,
+    justifyContent: "space-between",
+    overflow: "hidden",
+  },
+  top: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 48,
+  },
+  badge: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  text: {
+    gap: 2,
+    paddingEnd: 12,
+  },
+});
 
 export default memo(FolderCard);

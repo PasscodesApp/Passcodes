@@ -17,6 +17,14 @@ export const SAFE_AREA = {
   edges: ["top", "right", "bottom", "left"] as Edge[],
 
   /**
+   * Edges for a screen in the tabs that draws its own Root Native `AppBar`
+   * with `insetTop`: the bar pads the status bar area, and the tab bar pads
+   * the home indicator. With `bottom` here, iOS added the 34 pt inset again
+   * above the tab bar.
+   */
+  appBarEdges: ["right", "left"] as Edge[],
+
+  /**
    * Extra space (dp) added on top of the system inset, on every screen.
    * Increase `top` if content feels too close to the status bar / header,
    * `bottom` if it feels too close to the gesture bar / tab bar.

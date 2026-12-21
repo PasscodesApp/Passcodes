@@ -1,21 +1,26 @@
 import AddPasswordFab from "@/components/AddPasswordFab";
 import EmptyState from "@/components/EmptyState";
-import GridToggleButton from "@/components/GridToggleButton";
-import PasswordListItem from "@/components/PasswordListItem";
-import SelectionBar from "@/components/SelectionBar";
-import SortToggleButton from "@/components/SortToggleButton";
+import PasswordListAppBar, {
+  listViewActions,
+} from "@/components/PasswordListAppBar";
+import PasswordListItem, { rowPosition } from "@/components/PasswordListItem";
+import Screen from "@/components/Screen";
 import {
   useCategoryRepository,
   usePasswordRepository,
 } from "@/contexts/RepositoryContext";
 import { useCategoryActions } from "@/libs/category_actions";
+import { FAB_CLEARANCE } from "@/libs/fab_layout";
 import { sortPasswords, toggleSortMode, useSortMode } from "@/libs/password_sort";
+import { SAFE_AREA } from "@/libs/safe_area";
 import {
   clearSelection,
   useSelectionBackHandler,
 } from "@/libs/selection_store";
+import { useScrolled } from "@/libs/use_scrolled";
 import { UNCATEGORIZED_LABEL } from "@/repositories/CategoryRepository";
-import FontAwesome6 from "@react-native-vector-icons/fontawesome6/static";
+import type { AppBarAction } from "@rootnative/components/appbar";
+import { useTheme } from "@rootnative/core";
 import { FlashList } from "@shopify/flash-list";
 import { useLiveQuery } from "drizzle-orm/expo-sqlite";
 import {
@@ -26,7 +31,6 @@ import {
 } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
-import { IconButton } from "react-native-paper";
 
 /**
  * The passwords of ONE folder (flat, no nesting).
@@ -40,8 +44,10 @@ export default function CategoryPasswordsScreen() {
   const parsed = Number(categoryIdParam);
   const categoryId = Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 
+  const { colors } = useTheme();
   const [forceGrid, setForceGrid] = useState(false);
   const numColumns = forceGrid ? 2 : 1;
+  const { scrolled, onScroll } = useScrolled();
 
   const passwordRepository = usePasswordRepository();
   const categoryRepository = useCategoryRepository();
@@ -81,48 +87,42 @@ export default function CategoryPasswordsScreen() {
     [passwordList],
   );
 
+  const actions: AppBarAction[] = [
+    ...listViewActions({
+      sortMode,
+      onToggleSort: toggleSortMode,
+      isGrid: numColumns === 2,
+      onToggleGrid: toggleGrid,
+    }),
+    // Uncategorized has no actions: it can't be renamed or deleted.
+    ...(categoryId === null
+      ? []
+      : [
+          {
+            icon: "dots-vertical",
+            accessibilityLabel: "Folder actions",
+            onPress: () =>
+              openActions({ id: categoryId, name: title }, () =>
+                router.back(),
+              ),
+          },
+        ]),
+  ];
+
   return (
-    <>
-      <Stack.Screen
-        options={{
-          title,
-          headerRight: (props) => (
-            <View style={{ flexDirection: "row" }}>
-              <SortToggleButton
-                mode={sortMode}
-                color={props.tintColor}
-                onPress={toggleSortMode}
-              />
+    <Screen
+      edges={SAFE_AREA.appBarEdges}
+      style={{ backgroundColor: colors.surface }}
+    >
+      {/* The title is still set for the back button of the next screen. */}
+      <Stack.Screen options={{ title }} />
 
-              <GridToggleButton
-                isGrid={numColumns === 2}
-                color={props.tintColor}
-                onPress={toggleGrid}
-              />
-
-              {/* Overflow menu last (far right), like every Android app bar.
-                  uncategorized has none: it can't be renamed or deleted. */}
-              {categoryId !== null && (
-                <IconButton
-                  accessibilityLabel="Folder actions"
-                  icon={() => (
-                    <FontAwesome6
-                      name="ellipsis-vertical"
-                      iconStyle="solid"
-                      size={20}
-                      color={props.tintColor}
-                    />
-                  )}
-                  onPress={() =>
-                    openActions({ id: categoryId, name: title }, () =>
-                      router.back(),
-                    )
-                  }
-                />
-              )}
-            </View>
-          ),
-        }}
+      <PasswordListAppBar
+        title={title}
+        allIds={visibleIds}
+        elevated={scrolled}
+        actions={actions}
+        onBack={router.back}
       />
 
       <FlashList
@@ -130,14 +130,19 @@ export default function CategoryPasswordsScreen() {
         key={numColumns}
         numColumns={numColumns}
         keyExtractor={(item) => item.id.toString()}
+        // The passwords load after mount; keep the list at its top.
+        maintainVisibleContentPosition={{ disabled: true }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={{
-          padding: 20,
-          paddingBottom: 110, // room for the FAB / selection bar
+          paddingHorizontal: numColumns === 2 ? 12 : 16,
+          paddingTop: 8,
+          paddingBottom: FAB_CLEARANCE,
         }}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <EmptyState
-            icon="folder-open"
+            icon="folder-open-outline"
             title="This folder is empty"
             message="Passwords you add to this folder will show up here."
             actionLabel="Add a password"
@@ -152,16 +157,25 @@ export default function CategoryPasswordsScreen() {
             }
           />
         }
-        renderItem={({ item }) => (
-          <PasswordListItem item={item} compact={numColumns === 2} />
-        )}
+        renderItem={({ item, index }) =>
+          numColumns === 2 ? (
+            <View style={{ flex: 1, padding: 4 }}>
+              <PasswordListItem item={item} compact />
+            </View>
+          ) : (
+            <View style={{ paddingBottom: 2 }}>
+              <PasswordListItem
+                item={item}
+                position={rowPosition(index, passwordList.length)}
+              />
+            </View>
+          )
+        }
       />
-
-      <SelectionBar allIds={visibleIds} />
 
       <AddPasswordFab categoryId={categoryId} />
 
       {dialogElement}
-    </>
+    </Screen>
   );
 }

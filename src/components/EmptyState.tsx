@@ -1,15 +1,15 @@
-import { FontAwesome6 } from "@react-native-vector-icons/fontawesome6/static";
-import type { ComponentProps } from "react";
-import { View } from "react-native";
-import { Button, Text, useTheme } from "react-native-paper";
-
-type IconName = ComponentProps<typeof FontAwesome6>["name"];
+import type { IconName } from "@/libs/theme";
+import { Button } from "@rootnative/components/button";
+import { Icon } from "@rootnative/components/icon";
+import { Typography } from "@rootnative/components/typography";
+import { useTheme } from "@rootnative/core";
+import { StyleSheet, View } from "react-native";
 
 type EmptyStateProps = {
   icon: IconName;
   title: string;
   message: string;
-  /** Optional single action, shown as a text button. */
+  /** Optional single action, shown as a tonal button. */
   actionLabel?: string;
   onAction?: () => void;
 };
@@ -26,57 +26,59 @@ export default function EmptyState({
   actionLabel,
   onAction,
 }: EmptyStateProps) {
-  const theme = useTheme();
+  const { colors } = useTheme();
 
   return (
-    <View
-      accessibilityRole="summary"
-      style={{
-        alignItems: "center",
-        paddingHorizontal: 32,
-        paddingTop: 72,
-        gap: 12,
-      }}
-    >
+    <View accessibilityRole="summary" style={styles.container}>
       <View
-        style={{
-          width: 104,
-          height: 104,
-          borderRadius: 52,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: theme.colors.secondaryContainer,
-          marginBottom: 8,
-        }}
+        style={[styles.badge, { backgroundColor: colors.secondaryContainer }]}
       >
-        <FontAwesome6
-          name={icon}
-          iconStyle="solid"
-          size={40}
-          color={theme.colors.onSecondaryContainer}
-        />
+        <Icon source={icon} size={48} color={colors.onSecondaryContainer} />
       </View>
 
-      <Text variant="titleLarge" style={{ textAlign: "center" }}>
+      <Typography variant="titleLarge" style={styles.center}>
         {title}
-      </Text>
+      </Typography>
 
-      <Text
+      <Typography
         variant="bodyMedium"
-        style={{
-          textAlign: "center",
-          maxWidth: 300,
-          color: theme.colors.onSurfaceVariant,
-        }}
+        color="onSurfaceVariant"
+        style={[styles.center, styles.message]}
       >
         {message}
-      </Text>
+      </Typography>
 
       {actionLabel && onAction ? (
-        <Button mode="text" onPress={onAction} style={{ marginTop: 4 }}>
+        <Button variant="tonal" onPress={onAction} style={styles.action}>
           {actionLabel}
         </Button>
       ) : null}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    alignItems: "center",
+    paddingHorizontal: 32,
+    paddingTop: 72,
+    gap: 12,
+  },
+  badge: {
+    width: 112,
+    height: 112,
+    borderRadius: 56,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 8,
+  },
+  center: {
+    textAlign: "center",
+  },
+  message: {
+    maxWidth: 300,
+  },
+  action: {
+    marginTop: 8,
+  },
+});
