@@ -2,8 +2,16 @@ import Config from "@/config";
 import { RepositoryProvider } from "@/contexts/RepositoryContext";
 import { LockScreen, useAppLock } from "@/features/biometrics";
 import { ToastProvider } from "@/features/toast";
+import {
+  appThemes,
+  iconResolver,
+  navigationThemes,
+  paperThemes,
+} from "@/libs/theme";
+import { PortalHost } from "@rootnative/components/portal";
+import { ThemeProvider } from "@rootnative/core";
 import { NavigationBar } from "expo-navigation-bar";
-import { DarkTheme, DefaultTheme, Slot, ThemeProvider } from "expo-router";
+import { ThemeProvider as NavigationThemeProvider, Slot } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { useColorScheme } from "react-native";
@@ -35,12 +43,20 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <ThemeProvider value={isDarkScheme ? DarkTheme : DefaultTheme}>
-      <PaperProvider>
-        <RepositoryProvider dbName={Config.DATABASE_NAME}>
-          <AppContent />
-        </RepositoryProvider>
-      </PaperProvider>
+    <ThemeProvider theme={appThemes} iconResolver={iconResolver}>
+      <PortalHost>
+        <NavigationThemeProvider
+          value={isDarkScheme ? navigationThemes.dark : navigationThemes.light}
+        >
+          <PaperProvider
+            theme={isDarkScheme ? paperThemes.dark : paperThemes.light}
+          >
+            <RepositoryProvider dbName={Config.DATABASE_NAME}>
+              <AppContent />
+            </RepositoryProvider>
+          </PaperProvider>
+        </NavigationThemeProvider>
+      </PortalHost>
     </ThemeProvider>
   );
 }
