@@ -94,14 +94,18 @@ working. This setting is off by default. If you turn it on:
   recover it. If you forget it, the encrypted information cannot be read back
   - not by you, and not by us.
 - You will need to enter the master password again each time you restart the
-  app.
+  app, and again after a short period you choose (2 to 15 minutes) if the app
+  sits in the background that long, unless you have turned on the biometric
+  unlock described below.
 - Android Autofill does not use this encryption by default. To let Autofill
-  fill and save your encrypted logins outside the app, turn on "Use
-  biometrics to unlock Autofill" in the same Encryption settings screen,
-  which requires your device's biometrics and stores a biometric-protected
-  copy of your vault key for Autofill's use. If you don't turn this on,
+  fill and save your encrypted logins outside the app, turn on "Unlock with
+  biometrics" in the same Encryption settings screen, which requires your
+  device's biometrics and stores a biometric-protected copy of your vault
+  key. This same setting also lets the main app itself unlock with your
+  biometrics instead of the master password. If you don't turn this on,
   Autofill will not offer or save logins while encryption is on, rather than
-  risk showing or storing them incorrectly.
+  risk showing or storing them incorrectly, and the main app will always ask
+  for the master password.
 
 No method of storage is completely secure, and this setting does not protect
 information outside the app (such as your personal Autofill details stored
