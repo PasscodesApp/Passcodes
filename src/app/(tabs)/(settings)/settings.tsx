@@ -12,6 +12,7 @@ import {
   isScreenshotPreventionEnabled,
   toggleScreenshotPrevention,
 } from "@/features/screenshot-prevention";
+import { useIsEncryptionEnabled } from "@/features/settings-store";
 import {
   setHomeLayout,
   useHomeLayout,
@@ -68,6 +69,8 @@ export default function SettingsScreen() {
   const homeLayout = useHomeLayout();
   const faviconProvider = useFaviconProvider();
   const [iconDialogOpen, setIconDialogOpen] = useState(false);
+
+  const isEncryptionOn = useIsEncryptionEnabled();
 
   const theme = useTheme();
 
@@ -170,6 +173,36 @@ export default function SettingsScreen() {
             />
           </List.Section>
         </Card>
+        <Card>
+          <List.Section style={{ margin: 15 }}>
+            <List.Item
+              title="Encryption"
+              description={
+                isEncryptionOn
+                  ? "On -- usernames, passwords and notes are encrypted"
+                  : "Off -- set a master password to encrypt your data"
+              }
+              left={(props) => (
+                <FontAwesome6
+                  {...props}
+                  name="shield-halved"
+                  iconStyle="solid"
+                  size={20}
+                />
+              )}
+              right={(props) => (
+                <FontAwesome6
+                  {...props}
+                  name="chevron-right"
+                  iconStyle="solid"
+                  size={20}
+                />
+              )}
+              onPress={() => router.navigate("/encryption-settings")}
+            />
+          </List.Section>
+        </Card>
+
         <Card>
           <List.Section style={{ margin: 15 }}>
             <List.Item
