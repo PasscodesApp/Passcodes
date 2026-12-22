@@ -3,7 +3,12 @@ import { Stack } from "expo-router";
 export default function PasswordManagerLayout() {
   return (
     <Stack screenOptions={{ headerShown: true }}>
-      <Stack.Screen name="index" options={{ title: "Password Manager" }} />
+      {/* These screens draw a Root Native AppBar. The titles stay for the
+          back button of the next screen. */}
+      <Stack.Screen
+        name="index"
+        options={{ title: "Password Manager", headerShown: false }}
+      />
 
       <Stack.Screen
         name="password-details"
@@ -12,7 +17,7 @@ export default function PasswordManagerLayout() {
 
       <Stack.Screen
         name="category-passwords"
-        options={{ title: "Category", headerShown: true }}
+        options={{ title: "Category", headerShown: false }}
       />
 
       <Stack.Screen

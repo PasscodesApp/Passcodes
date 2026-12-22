@@ -78,7 +78,7 @@ export default function RecentlyDeletedScreenContent() {
   if (error) {
     return (
       <EmptyState
-        icon="triangle-exclamation"
+        icon="alert-circle-outline"
         title="Couldn't load this list"
         message="Please go back and open Recently deleted again."
       />
@@ -93,7 +93,7 @@ export default function RecentlyDeletedScreenContent() {
       ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
       ListEmptyComponent={
         <EmptyState
-          icon="trash-can"
+          icon="delete-outline"
           title="Nothing deleted"
           message="Passwords you delete stay here so you can bring them back. You can remove them for good at any time."
         />

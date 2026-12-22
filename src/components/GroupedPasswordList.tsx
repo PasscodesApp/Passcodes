@@ -1,9 +1,16 @@
 import CategorySection from "@/components/CategorySection";
 import type { CategoryRef } from "@/libs/category_actions";
 import type { CategoryGroup } from "@/libs/category_groups";
+import { FAB_CLEARANCE } from "@/libs/fab_layout";
+import { useTheme } from "@rootnative/core";
 import type { ReactNode } from "react";
 import { memo } from "react";
-import { RefreshControl, ScrollView } from "react-native";
+import {
+  RefreshControl,
+  ScrollView,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 
 type GroupedPasswordListProps = {
   groups: CategoryGroup[];
@@ -11,6 +18,7 @@ type GroupedPasswordListProps = {
   forceExpanded: boolean;
   refreshing: boolean;
   onRefresh: () => void;
+  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   /** Shown instead of the list when there is nothing to show. */
   empty: ReactNode;
   onOpenActions: (category: CategoryRef) => void;
@@ -30,19 +38,32 @@ function GroupedPasswordList({
   forceExpanded,
   refreshing,
   onRefresh,
+  onScroll,
   empty,
   onOpenActions,
 }: GroupedPasswordListProps) {
+  const { colors } = useTheme();
+
   return (
     <ScrollView
       contentContainerStyle={{
-        padding: 20,
-        paddingBottom: 110, // room for the FAB / selection bar
+        paddingHorizontal: 16,
+        paddingTop: 8,
+        paddingBottom: FAB_CLEARANCE,
       }}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+          progressBackgroundColor={colors.surfaceContainerHigh}
+        />
       }
     >
       {groups.length === 0

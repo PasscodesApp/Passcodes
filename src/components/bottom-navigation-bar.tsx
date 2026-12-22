@@ -1,6 +1,5 @@
 import { NavigationBar } from "@rootnative/components/navigation-bar";
-import { ThemeProvider, type IconRenderProps } from "@rootnative/core";
-import { createMaterialTheme } from "@rootnative/core/create-theme";
+import { useTheme, type IconRenderProps } from "@rootnative/core";
 import { MotionConfig } from "@rootnative/inertia";
 import type { Tabs } from "expo-router";
 import type { ComponentProps } from "react";
@@ -9,8 +8,6 @@ type TabBarProps = Parameters<
   NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
 >[0];
 
-const { lightTheme: light, darkTheme: dark } = createMaterialTheme("#34597f");
-const theme = { light, dark };
 const indicatorTransitions = {
   "spring-default-effects": { type: "timing", duration: 90 },
   "spring-fast-spatial": { type: "timing", duration: 120 },
@@ -22,6 +19,7 @@ export function BottomNavigationBar({
   emitter,
   navigateToTab,
 }: TabBarProps) {
+  const { colors } = useTheme();
   const activeKey = state.routes[state.index]?.key;
   if (!activeKey) return null;
 
@@ -33,7 +31,7 @@ export function BottomNavigationBar({
       label: options?.title ?? route.name,
       icon: ({ color, size }: IconRenderProps) =>
         options?.tabBarIcon?.({
-          color: color ?? light.colors.onSurfaceVariant,
+          color: color ?? colors.onSurfaceVariant,
           size,
           focused,
         }) ?? null,
@@ -52,16 +50,14 @@ export function BottomNavigationBar({
   }
 
   return (
-    <ThemeProvider theme={theme}>
-      <MotionConfig transitions={indicatorTransitions} reducedMotion="user">
-        <NavigationBar
-          items={items}
-          value={activeKey}
-          onValueChange={selectTab}
-          labelVisibility="always"
-          insetBottom
-        />
-      </MotionConfig>
-    </ThemeProvider>
+    <MotionConfig transitions={indicatorTransitions} reducedMotion="user">
+      <NavigationBar
+        items={items}
+        value={activeKey}
+        onValueChange={selectTab}
+        labelVisibility="always"
+        insetBottom
+      />
+    </MotionConfig>
   );
 }

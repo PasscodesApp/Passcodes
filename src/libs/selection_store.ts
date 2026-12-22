@@ -6,7 +6,7 @@ import { BackHandler } from "react-native";
  * tap to add/remove, then move or delete the selection.
  *
  * Lives outside React state so selecting a card re-renders only that card
- * (plus the selection bar), never the whole list.
+ * (plus the app bar), never the whole list.
  */
 let selected = new Set<number>();
 const listeners = new Set<() => void>();

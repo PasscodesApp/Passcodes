@@ -1,28 +1,11 @@
 import SpeedDialFab, { type SpeedDialAction } from "@/components/SpeedDialFab";
 import type { CategoryNoun } from "@/libs/category_actions";
+import { FAB_MARGIN } from "@/libs/fab_layout";
 import type { HomeLayout } from "@/libs/home_layout";
 import { useIsSelecting } from "@/libs/selection_store";
-import FontAwesome6 from "@react-native-vector-icons/fontawesome6/static";
+import { FAB } from "@rootnative/components/fab";
 import { router } from "expo-router";
 import { memo, useMemo } from "react";
-import { FAB } from "react-native-paper";
-
-// Module level => stable identities (no FAB re-render / animation replay).
-const renderPlus = (size: number, color: string) => (
-  <FontAwesome6 name="plus" size={size} color={color} iconStyle="solid" />
-);
-
-const renderFolderPlus = (size: number, color: string) => (
-  <FontAwesome6
-    name="folder-plus"
-    size={size}
-    color={color}
-    iconStyle="solid"
-  />
-);
-
-const FolderPlusIcon = ({ size, color }: { size: number; color: string }) =>
-  renderFolderPlus(size, color);
 
 function goToAddPassword() {
   router.push("/save-password");
@@ -37,8 +20,8 @@ type HomeFabProps = {
 /**
  * Home screen FAB.
  *
- * - grouped layout: speed dial (New category / Add password)
- * - folders layout: single "new folder" button (passwords are added from
+ * - grouped layout: FAB menu (New category / Add password)
+ * - folders layout: a single "New folder" button (passwords are added from
  *   inside a folder)
  *
  * Memoized with stable props, so collapsing sections, searching or
@@ -52,13 +35,13 @@ function HomeFab({ layout, noun, onCreateCategory }: HomeFabProps) {
       {
         key: "category",
         label: `New ${noun}`,
-        renderIcon: renderFolderPlus,
+        icon: "folder-plus-outline",
         onPress: onCreateCategory,
       },
       {
         key: "password",
         label: "Add password",
-        renderIcon: renderPlus,
+        icon: "key-plus",
         onPress: goToAddPassword,
       },
     ],
@@ -72,19 +55,21 @@ function HomeFab({ layout, noun, onCreateCategory }: HomeFabProps) {
   if (layout === "folders") {
     return (
       <FAB
-        style={{
-          position: "absolute",
-          bottom: 35,
-          right: 35,
-        }}
-        aria-label={`New ${noun}`}
-        icon={FolderPlusIcon}
+        style={{ position: "absolute", bottom: FAB_MARGIN, right: FAB_MARGIN }}
+        icon="folder-plus-outline"
+        label={`New ${noun}`}
         onPress={onCreateCategory}
       />
     );
   }
 
-  return <SpeedDialFab actions={actions} renderIcon={renderPlus} />;
+  return (
+    <SpeedDialFab
+      actions={actions}
+      icon="plus"
+      accessibilityLabel="Add a password or category"
+    />
+  );
 }
 
 export default memo(HomeFab);

@@ -254,6 +254,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     }),
 
     "@react-native-vector-icons/fontawesome6",
+    "@react-native-vector-icons/material-design-icons",
     ["react-native-libsodium", {}],
     withLibsodiumPackagingPlugin(),
   ],

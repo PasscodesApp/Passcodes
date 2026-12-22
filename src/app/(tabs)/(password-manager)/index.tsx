@@ -1,24 +1,29 @@
 import EmptyState from "@/components/EmptyState";
 import FolderList from "@/components/FolderList";
-import GridToggleButton from "@/components/GridToggleButton";
 import GroupedPasswordList from "@/components/GroupedPasswordList";
 import HomeFab from "@/components/HomeFab";
-import SelectionBar from "@/components/SelectionBar";
-import SortToggleButton from "@/components/SortToggleButton";
+import PasswordListAppBar, {
+  listViewActions,
+} from "@/components/PasswordListAppBar";
+import Screen from "@/components/Screen";
 import { useCategoryActions, type CategoryNoun } from "@/libs/category_actions";
 import { UNCATEGORIZED_KEY, useCategoryGroups } from "@/libs/category_groups";
 import { useHomeLayout } from "@/libs/home_layout";
 import { toggleSortMode, useSortMode } from "@/libs/password_sort";
+import { SAFE_AREA } from "@/libs/safe_area";
 import {
   clearSelection,
   useSelectionBackHandler,
 } from "@/libs/selection_store";
-import { router, Stack, useFocusEffect } from "expo-router";
+import { useScrolled } from "@/libs/use_scrolled";
+import { SearchBar } from "@rootnative/components/search-bar";
+import { useTheme } from "@rootnative/core";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { View } from "react-native";
-import { useTheme } from "react-native-paper";
+import { StyleSheet } from "react-native";
 
 export default function LoadPasswordScreen() {
+  const { colors } = useTheme();
   const layout = useHomeLayout();
   const noun: CategoryNoun = layout === "folders" ? "folder" : "category";
 
@@ -30,8 +35,7 @@ export default function LoadPasswordScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const sortMode = useSortMode();
-
-  const theme = useTheme();
+  const { scrolled, onScroll } = useScrolled();
 
   const query = searchQuery.trim().toLowerCase();
   const isSearching = query !== "";
@@ -69,49 +73,37 @@ export default function LoadPasswordScreen() {
   }, []);
 
   return (
-    <>
-      <Stack.Screen
-        options={{
-          title: "Password Manager",
-          // Always set (never omitted): the header keeps old options
-          // otherwise. Folders have no list/grid switch or sort order (they
-          // show folder tiles, not individual passwords), so render nothing.
-          headerRight: (props) =>
-            showFolders ? null : (
-              <View style={{ flexDirection: "row" }}>
-                <SortToggleButton
-                  mode={sortMode}
-                  color={props.tintColor}
-                  onPress={toggleSortMode}
-                />
+    <Screen
+      edges={SAFE_AREA.appBarEdges}
+      style={{ backgroundColor: colors.surface }}
+    >
+      <PasswordListAppBar
+        title="Password Manager"
+        allIds={visibleIds}
+        elevated={scrolled}
+        // Folders have no list/grid switch or sort order: they show folder
+        // tiles, not individual passwords.
+        actions={
+          showFolders
+            ? []
+            : listViewActions({
+                sortMode,
+                onToggleSort: toggleSortMode,
+                isGrid: numColumns === 2,
+                onToggleGrid: toggleGrid,
+              })
+        }
+      />
 
-                <GridToggleButton
-                  isGrid={numColumns === 2}
-                  color={props.tintColor}
-                  onPress={toggleGrid}
-                />
-              </View>
-            ),
-        }}
-      >
-        <Stack.Screen.Title>Password Manager</Stack.Screen.Title>
-
-        <Stack.SearchBar
-          textColor={theme.colors.onSurface}
-          hintTextColor={theme.colors.onSurface}
-          tintColor={theme.colors.onSurface}
-          headerIconColor={theme.colors.onSurface}
-          barTintColor={theme.colors.surfaceDisabled}
-          placeholder="Search passwords..."
-          placement="stacked"
-          onChangeText={(event) => {
-            setSearchQuery(event.nativeEvent.text);
-          }}
-          onSearchButtonPress={(event) => {
-            setSearchQuery(event.nativeEvent.text);
-          }}
-        />
-      </Stack.Screen>
+      <SearchBar
+        placeholder="Search passwords"
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        style={styles.search}
+      />
 
       {showFolders ? (
         <FolderList
@@ -119,44 +111,49 @@ export default function LoadPasswordScreen() {
           hasCategories={hasCategories}
           refreshing={refreshing}
           onRefresh={onRefresh}
+          onScroll={onScroll}
           onOpenFolder={onOpenFolder}
           onOpenActions={openActions}
         />
       ) : (
-        <>
-          <GroupedPasswordList
-            groups={groups}
-            numColumns={numColumns}
-            forceExpanded={isSearching}
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            empty={
-              isSearching ? (
-                <EmptyState
-                  icon="magnifying-glass"
-                  title="No matches"
-                  message="Nothing matches your search. Try a different name, username or website."
-                />
-              ) : (
-                <EmptyState
-                  icon="shield-halved"
-                  title="Your vault is empty"
-                  message="Save your first password and it will be kept safely on this device."
-                  actionLabel="Add a password"
-                  onAction={() => router.push("/save-password")}
-                />
-              )
-            }
-            onOpenActions={openActions}
-          />
-
-          <SelectionBar allIds={visibleIds} />
-        </>
+        <GroupedPasswordList
+          groups={groups}
+          numColumns={numColumns}
+          forceExpanded={isSearching}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          onScroll={onScroll}
+          empty={
+            isSearching ? (
+              <EmptyState
+                icon="magnify"
+                title="No matches"
+                message="Nothing matches your search. Try a different name, username or website."
+              />
+            ) : (
+              <EmptyState
+                icon="shield-key-outline"
+                title="Your vault is empty"
+                message="Save your first password and it will be kept safely on this device."
+                actionLabel="Add a password"
+                onAction={() => router.push("/save-password")}
+              />
+            )
+          }
+          onOpenActions={openActions}
+        />
       )}
 
       <HomeFab layout={layout} noun={noun} onCreateCategory={openCreate} />
 
       {dialogElement}
-    </>
+    </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  search: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+  },
+});

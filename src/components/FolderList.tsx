@@ -1,15 +1,24 @@
 import FolderCard from "@/components/FolderCard";
-import Text from "@/components/Text";
 import type { CategoryRef } from "@/libs/category_actions";
 import type { FolderData } from "@/libs/category_groups";
+import { FAB_CLEARANCE } from "@/libs/fab_layout";
+import { Typography } from "@rootnative/components/typography";
+import { useTheme } from "@rootnative/core";
 import { FlashList } from "@shopify/flash-list";
 import { memo, useCallback } from "react";
+import {
+  RefreshControl,
+  StyleSheet,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 
 type FolderListProps = {
   folders: FolderData[];
   hasCategories: boolean;
   refreshing: boolean;
   onRefresh: () => void;
+  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   onOpenFolder: (categoryId: number | null) => void;
   onOpenActions: (category: CategoryRef) => void;
 };
@@ -20,9 +29,12 @@ function FolderList({
   hasCategories,
   refreshing,
   onRefresh,
+  onScroll,
   onOpenFolder,
   onOpenActions,
 }: FolderListProps) {
+  const { colors } = useTheme();
+
   const renderItem = useCallback(
     ({ item }: { item: FolderData }) => (
       <FolderCard
@@ -40,29 +52,48 @@ function FolderList({
       numColumns={2}
       keyExtractor={(item) => item.key}
       renderItem={renderItem}
-      refreshing={refreshing}
-      onRefresh={onRefresh}
+      // On by default in FlashList 2: when the folders load after
+      // Uncategorized, it scrolled them under the search bar.
+      maintainVisibleContentPosition={{ disabled: true }}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+          progressBackgroundColor={colors.surfaceContainerHigh}
+        />
+      }
+      // The cards add 4dp on each side, so the edges come to 16dp.
       contentContainerStyle={{
-        padding: 20,
-        paddingBottom: 110, // room for the FAB
+        paddingHorizontal: 12,
+        paddingTop: 4,
+        paddingBottom: FAB_CLEARANCE,
       }}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={
         hasCategories ? null : (
-          <Text
-            style={{
-              textAlign: "center",
-              marginBottom: 16,
-              fontSize: 12,
-              color: "gray",
-            }}
+          <Typography
+            variant="bodyMedium"
+            color="onSurfaceVariant"
+            style={styles.hint}
           >
-            No folders yet. Tap + to create your first folder.
-          </Text>
+            No folders yet. Tap New folder to create your first one.
+          </Typography>
         )
       }
     />
   );
 }
+
+const styles = StyleSheet.create({
+  hint: {
+    textAlign: "center",
+    marginVertical: 16,
+    marginHorizontal: 4,
+  },
+});
 
 export default memo(FolderList);

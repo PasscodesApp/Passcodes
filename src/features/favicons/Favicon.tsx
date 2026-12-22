@@ -1,7 +1,7 @@
-import { FontAwesome6 } from "@react-native-vector-icons/fontawesome6/static";
+import { Icon } from "@rootnative/components/icon";
+import { useTheme } from "@rootnative/core";
 import { memo } from "react";
 import { Image, View } from "react-native";
-import { useTheme } from "react-native-paper";
 
 import { useFaviconProvider } from "./setting";
 import { useFavicon } from "./useFavicon";
@@ -31,7 +31,7 @@ function Favicon({ host, size }: FaviconProps) {
         overflow: "hidden",
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: theme.colors.surfaceVariant,
+        backgroundColor: theme.colors.surfaceContainerHighest,
       }}
     >
       {uri ? (
@@ -43,10 +43,9 @@ function Favicon({ host, size }: FaviconProps) {
           onError={onImageError}
         />
       ) : (
-        <FontAwesome6
-          name="globe"
-          iconStyle="solid"
-          size={size * 0.5}
+        <Icon
+          source="web"
+          size={size * 0.55}
           color={theme.colors.onSurfaceVariant}
         />
       )}
