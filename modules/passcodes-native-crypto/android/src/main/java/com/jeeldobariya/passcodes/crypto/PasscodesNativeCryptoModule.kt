@@ -28,7 +28,9 @@ import javax.crypto.Cipher
  * RN app calls when the user turns biometric unlock on/off, and what a
  * test screen can use to prove the whole
  * wrap -> persist -> biometric unwrap -> encrypt/decrypt chain works end
- * to end.
+ * to end. `isBiometricHardwareAvailable` is the proactive counterpart:
+ * RN calls it to decide whether to even offer the toggle, rather than
+ * only finding out via a rejected promise after the user already tried.
  *
  * `encrypt`/`decrypt`/`encryptWithStoredKey`/`decryptWithStoredKey` are
  * also exactly what the production Autofill/Autosave native path calls --
@@ -54,6 +56,95 @@ class PasscodesNativeCryptoModule : Module() {
     Function("isVaultKeyStored") {
       val context = appContext.reactContext ?: return@Function false
       VaultKeyManager.isStored(context)
+    }
+
+    // Whether this device could show a BIOMETRIC_STRONG prompt right now
+    // at all -- hardware present AND something enrolled. Synchronous and
+    // needs only a Context (unlike authenticateAndRun's check, this never
+    // shows a prompt or touches the stored key), so RN can gate the
+    // "Unlock with biometrics" toggle *before* the user tries it, instead
+    // of only ever finding out via an ERR_BIOMETRIC_UNAVAILABLE rejection
+    // from storeVaultKey/unlockVaultKey after the fact.
+    Function("isBiometricHardwareAvailable") {
+      val context = appContext.reactContext ?: return@Function false
+      BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    // Mirrors the JS-side "is field-level encryption on" setting so the
+    // native Autofill path can check it without any dependency on
+    // expo-sqlite/kv-store's storage. Call right after
+    // features/settings-store's setEncryptionState(...) has already
+    // succeeded (see features/vault/migration.ts). [descriptorBase64] is
+    // DerivedKey.descriptor from the TS side; pass null when disabling.
+    Function("setEncryptionEnabled") { enabled: Boolean, descriptorBase64: String? ->
+      val context = appContext.reactContext ?: return@Function Unit
+      val descriptor = descriptorBase64?.let {
+        try {
+          val bytes = PayloadFormat.strictBase64Decode(it.trim())
+          if (bytes.size != PayloadFormat.HEADER_BYTES) {
+            throw CryptoError.InvalidInput("Descriptor must decode to exactly ${PayloadFormat.HEADER_BYTES} bytes.")
+          }
+          bytes
+        } catch (e: CryptoError) {
+          null // malformed descriptor: still record the on/off flag, just without a descriptor
+        }
+      }
+      VaultKeyManager.setEncryptionEnabled(context, enabled, descriptor)
+      return@Function Unit
+    }
+
+    // Warms the one shared VaultKeyCache with an already-derived raw key,
+    // for this device's currently configured TTL (see
+    // setVaultKeyCacheTtlMinutes below) -- not a caller-supplied one. The
+    // RN side calls this right after the JS vault session obtains a live
+    // key (unlock, or right after turning encryption on). The same cache
+    // also serves Autofill's FillRequest handler, which can't show a
+    // BiometricPrompt itself and so can only ever consult what's already
+    // warm here -- that's also populated this way, from
+    // AutofillUnlockActivity after its own biometric unwrap.
+    Function("cacheVaultKey") { vaultKeyBase64: String ->
+      val context = appContext.reactContext ?: return@Function Unit
+      try {
+        val vaultKey = PayloadFormat.strictBase64Decode(vaultKeyBase64)
+        VaultKeyManager.cacheVaultKey(context, vaultKey)
+      } catch (e: CryptoError) {
+        // Nothing sensible to do with a malformed key here -- just don't cache it.
+      }
+      return@Function Unit
+    }
+
+    // The JS side no longer holds the vault key itself between uses --
+    // it asks here instead, every time it needs to decrypt something.
+    // Null means "nothing cached right now" (expired, cleared, or never
+    // set): the caller needs a fresh unlock, not a guess.
+    Function("getCachedVaultKey") {
+      return@Function VaultKeyManager.getCachedVaultKey()?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
+    }
+
+    // Counterpart to cacheVaultKey -- call wherever the JS vault session
+    // itself is cleared (lock, background timeout, turning encryption
+    // off) so Autofill stops being able to decrypt the instant the main
+    // app considers itself locked.
+    Function("clearVaultKeyCache") {
+      VaultKeyManager.clearVaultKeyCache()
+      return@Function Unit
+    }
+
+    // The one TTL governing the shared cache above, for both the main app
+    // and Autofill -- always one of 2, 5, 10, or 15 minutes (default 10).
+    // A settings screen reads this to show the current choice.
+    Function("getVaultKeyCacheTtlMinutes") { ->
+      val context = appContext.reactContext ?: return@Function 10.0
+      return@Function VaultKeyManager.getCacheTtlMinutes(context).toDouble()
+    }
+
+    // Throws (as a plain JS exception, not a rejected promise -- this is
+    // a synchronous Function) if minutes isn't one of VaultKeyManager's
+    // ALLOWED_CACHE_TTL_MINUTES (2, 5, 10, 15).
+    Function("setVaultKeyCacheTtlMinutes") { minutes: Double ->
+      val context = appContext.reactContext ?: return@Function Unit
+      VaultKeyManager.setCacheTtlMinutes(context, minutes.toInt())
+      return@Function Unit
     }
 
     // No biometric prompt needed to revoke: deleting is always allowed,

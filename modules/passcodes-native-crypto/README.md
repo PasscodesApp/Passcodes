@@ -81,6 +81,20 @@ plugin, wired into `app.config.ts`) -- see "Packaging" below. Plus
   -- see VaultKeyManager.kt's doc comment for why). `storeVaultKey`
   overwrites whatever was stored before, if anything -- there's no
   separate "update" call.
+- `setEncryptionEnabled(enabled, descriptorBase64)` -- mirrors the RN
+  vault's own on/off state into native `SharedPreferences`
+  (`VaultKeyManager.isEncryptionEnabled`), independent of whether a wrapped
+  key is stored. This is the one flag every Autofill read/write checks
+  first; `revoke()` (used when the user turns the biometric Autofill
+  toggle off, or when a stored key is invalidated) deliberately does not
+  touch it.
+- `cacheVaultKeyForAutofill(vaultKeyBase64, ttlMillis)` /
+  `clearCachedVaultKeyForAutofill()` -- populate/clear an in-memory-only
+  raw-key cache (`VaultKeyCache`, same process, no persistence) that
+  `passcodes-autofill-service` reads from during a `FillRequest`, which
+  can't show a `BiometricPrompt` synchronously. Called from `features/vault`
+  right after the JS session gets/loses its key, so the native cache never
+  outlives the JS session.
 
 **Getting the raw key bytes to hand to `storeVaultKey`/`decrypt`/`encrypt`:**
 `features/crypto`'s `DerivedKey` (from `deriveKey()`) deliberately never
@@ -229,11 +243,20 @@ depend on the standard `sodium.h` API, not on where the `.so` came from.
   already-derived key. The RN app still does the real derivation for now;
   master-password unlock after a restart can route through the main RN
   app until native Argon2id (or a secure fallback) is built.
-- **Any change to `PasswordReader`/`PasscodesDatabase`, column-level
-  encryption, or the Autofill service/unlock Activity.** Out of scope for
-  this change entirely; "don't rewrite the existing Autofill or database
-  architecture unnecessarily." `VaultCipher.encrypt`/`encryptWithStoredKey`
-  exist and are ready for Autosave to call, but nothing wires them into an
-  actual save flow yet.
+- ~~Any change to `PasswordReader`/`PasscodesDatabase`, column-level
+  encryption, or the Autofill service/unlock Activity.~~ **Done** (a later
+  change, task #26): `passcodes-autofill-service` now depends on this
+  module and does its own encryption-decision logic in a new
+  `AutofillVaultCrypto` (inside the autofill-service module), calling
+  `VaultCipher`/`VaultKeyManager`/`VaultKeyCache` directly -- never
+  crossing the JS bridge for the actual fill/save path, matching this
+  README's "not the production path" note above.
+  `PasswordReader`/`PasswordWriter`/`PasscodesDatabase` (the database
+  module) stayed crypto-unaware on purpose: they only gained new plumbing
+  (an exact-domain query, a caller-resolved save path, an exposed
+  notes-merge helper), never an actual crypto call, so the "no crypto layer
+  in the database module" architecture note below is otherwise still
+  accurate. See `modules/passcodes-autofill-service/README.md` and
+  `AGENT.md` §7.12 for the design.
 - **Plaintext-to-encrypted migration.** To be its own, separately
   reviewed, transactional change.

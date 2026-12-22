@@ -42,6 +42,15 @@ object VaultKeyManager {
   private const val PREF_IV = "iv"
   private const val PREF_DESCRIPTOR = "descriptor"
 
+  // These two mirror the JS-side "is field-level encryption on" setting
+  // (features/settings-store) and are intentionally separate from the
+  // wrapped-key entries above: a user can turn encryption on before ever
+  // opting in to biometric Autofill unlock, and revoke()ing the wrapped
+  // key (opting back out) must not make it look like encryption itself
+  // turned off. See setEncryptionEnabled/isEncryptionEnabled/getDescriptor.
+  private const val PREF_ENCRYPTION_ENABLED = "encryption_enabled"
+  private const val PREF_ENCRYPTION_DESCRIPTOR = "encryption_descriptor"
+
   class KeyInvalidatedException(cause: Throwable) :
     Exception(
       "The Keystore key was invalidated (e.g. a new fingerprint/face was " +
@@ -172,9 +181,128 @@ object VaultKeyManager {
    * somehow recovered. The RN side must call storeVaultKey() again (after
    * the user re-authenticates with their master password) to re-enable
    * biometric unlock.
+   *
+   * Deliberately leaves PREF_ENCRYPTION_ENABLED/PREF_ENCRYPTION_DESCRIPTOR
+   * untouched: revoking biometric Autofill unlock is not the same thing
+   * as turning field-level encryption off, and this module must not make
+   * Autofill start treating ciphertext columns as plain text just because
+   * the wrapped key went away.
    */
   fun revoke(context: Context) {
-    prefs(context).edit().clear().apply()
+    prefs(context).edit()
+      .remove(PREF_WRAPPED_KEY)
+      .remove(PREF_IV)
+      .remove(PREF_DESCRIPTOR)
+      .apply()
     runCatching { keyStore().deleteEntry(KEYSTORE_ALIAS) }
+  }
+
+  /**
+   * Mirrors the JS-side "is field-level encryption on" setting
+   * (features/settings-store's feat_enc_isEncryptionEnabled) so native
+   * Autofill code can check it without depending on expo-sqlite/kv-store's
+   * storage layout. Independent of [isStored] -- see the field comments
+   * above. [descriptor] is the plain HEADER_BYTES header (salt + KDF
+   * settings); pass null when disabling (nothing left to describe).
+   *
+   * Call via PasscodesNativeCryptoModule.setEncryptionEnabled, itself
+   * called from features/vault/migration.ts right after the JS side's
+   * own setEncryptionState(...) has already succeeded.
+   *
+   * Uses `commit()` (synchronous), not `apply()`, deliberately: this flag
+   * is what every Autofill read/write trusts to decide "is a column
+   * ciphertext or plain text", so it must be durable the instant this
+   * call returns rather than racing an async disk write against the app
+   * being backgrounded/killed moments later (exactly what happens in
+   * practice -- the user flips this in Settings, then immediately
+   * switches to another app to test Autofill). This function is only
+   * ever called from an interactive Settings action, never a hot path,
+   * so the small synchronous-write cost is the right trade here.
+   */
+  fun setEncryptionEnabled(context: Context, enabled: Boolean, descriptor: ByteArray?) {
+    prefs(context).edit().apply {
+      putBoolean(PREF_ENCRYPTION_ENABLED, enabled)
+      if (descriptor != null) {
+        putString(PREF_ENCRYPTION_DESCRIPTOR, Base64.encodeToString(descriptor, Base64.NO_WRAP))
+      } else {
+        remove(PREF_ENCRYPTION_DESCRIPTOR)
+      }
+    }.commit()
+  }
+
+  /**
+   * Whether Autofill should treat username/password/notes as ciphertext
+   * at all. False (the default) means every existing install sees zero
+   * behaviour change -- this must stay false until the RN side explicitly
+   * calls setEncryptionEnabled(true, ...).
+   */
+  fun isEncryptionEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(PREF_ENCRYPTION_ENABLED, false)
+
+  /**
+   * The header (salt + KDF params) new rows should be encrypted with.
+   * Prefers the wrapped-key's own descriptor (set together with it, so
+   * the two always agree) and falls back to the standalone one recorded
+   * by [setEncryptionEnabled] -- the wrapped key may not exist yet even
+   * though encryption is already on. Null if neither is stored.
+   */
+  fun getDescriptor(context: Context): ByteArray? {
+    loadKey(context)?.let { return it.descriptor }
+    val descriptorB64 = prefs(context).getString(PREF_ENCRYPTION_DESCRIPTOR, null) ?: return null
+    return Base64.decode(descriptorB64, Base64.NO_WRAP)
+  }
+
+  // --- Shared vault-key cache (VaultKeyCache) -------------------------
+  //
+  // One in-memory cache, one TTL, used identically by the main app's own
+  // unlock flow and by Autofill -- neither owns its own timeout anymore.
+  // The main app and Autofill run in the same Android process (no
+  // android:process override anywhere in this project), so this is a
+  // literal single shared instance, not just matching configuration.
+
+  private const val PREF_CACHE_TTL_MINUTES = "cache_ttl_minutes"
+  private const val DEFAULT_CACHE_TTL_MINUTES = 10
+  val ALLOWED_CACHE_TTL_MINUTES = setOf(2, 5, 10, 15)
+
+  /**
+   * The one TTL (in minutes) governing [VaultKeyCache], however it was
+   * populated. Always one of [ALLOWED_CACHE_TTL_MINUTES]; an unset or
+   * corrupted value reads back as [DEFAULT_CACHE_TTL_MINUTES] rather than
+   * ever returning something a caller didn't ask for.
+   */
+  fun getCacheTtlMinutes(context: Context): Int {
+    val stored = prefs(context).getInt(PREF_CACHE_TTL_MINUTES, DEFAULT_CACHE_TTL_MINUTES)
+    return if (stored in ALLOWED_CACHE_TTL_MINUTES) stored else DEFAULT_CACHE_TTL_MINUTES
+  }
+
+  fun getCacheTtlMillis(context: Context): Long = getCacheTtlMinutes(context) * 60_000L
+
+  /**
+   * @throws IllegalArgumentException if [minutes] isn't one of
+   * [ALLOWED_CACHE_TTL_MINUTES] (2, 5, 10, or 15).
+   */
+  fun setCacheTtlMinutes(context: Context, minutes: Int) {
+    require(minutes in ALLOWED_CACHE_TTL_MINUTES) {
+      "Vault key cache TTL must be one of $ALLOWED_CACHE_TTL_MINUTES minutes, got $minutes"
+    }
+    prefs(context).edit().putInt(PREF_CACHE_TTL_MINUTES, minutes).apply()
+  }
+
+  /**
+   * Caches [key] in [VaultKeyCache] for this device's currently configured
+   * TTL. The one call site both the main app's unlock flow and
+   * Autofill's own biometric unwrap should use -- neither decides its own
+   * timeout, so a fingerprint scan for either concern covers the other
+   * for the same window.
+   */
+  fun cacheVaultKey(context: Context, key: ByteArray) {
+    VaultKeyCache.set(key, getCacheTtlMillis(context))
+  }
+
+  /** The cached key, or null if nothing is cached right now or it has expired. */
+  fun getCachedVaultKey(): ByteArray? = VaultKeyCache.get()
+
+  fun clearVaultKeyCache() {
+    VaultKeyCache.clear()
   }
 }

@@ -79,6 +79,23 @@ class PasscodesDatabase(context: Context) {
     fun countPasswords(): Int =
         read("countPasswords", 0) { PasswordReader.count(it) }
 
+    /**
+     * All non-deleted rows for an EXACT domain match (no subdomain
+     * fuzzing, unlike [filterPasswords]). Never reads the password
+     * column. Exists only for the field-level-encryption save path: when
+     * `username` is ciphertext, finding "the same" existing row needs
+     * decrypting each candidate's username and comparing in Kotlin
+     * (passcodes-autofill-service does that), since a SQL `username = ?`
+     * match can't work. Call [savePassword] instead when encryption is
+     * off — its own (domain, username) SQL match is unaffected.
+     */
+    fun getPasswordsByExactDomain(domain: String): List<PasswordEntry> {
+        val normalizedDomain = DomainHelper.normalizeDomain(domain)
+            ?: domain.trim().lowercase().takeIf { it.isNotBlank() }
+            ?: return emptyList()
+        return read("getPasswordsByExactDomain", emptyList()) { PasswordReader.queryByDomain(it, normalizedDomain) }
+    }
+
     // -----------------------------------------------------------------
     // Writes
     // -----------------------------------------------------------------
@@ -114,6 +131,52 @@ class PasscodesDatabase(context: Context) {
             PasswordWriter.upsertFromAutofill(db, normalizedDomain, trimmedUsername, password, url, packageId)
         }
     }
+
+    /**
+     * Same contract as [savePassword] (returns the row id, or null on
+     * failure), for the field-level-encryption save path: the caller has
+     * already resolved [existingId] (or null, for "insert a new row") by
+     * decrypting candidates from [getPasswordsByExactDomain], and has
+     * already produced the final (ciphertext) [username]/[password]/
+     * [notes] to store. Bypasses [PasswordWriter]'s own domain+username
+     * SQL match and notes-merge logic — both assume plaintext.
+     *
+     * [notes] should be [autofillSavedNote] (new row) or the result of
+     * [mergeAutofillNotes] (existing row), re-encrypted as the caller
+     * sees fit — this function doesn't choose between them itself.
+     */
+    fun saveResolvedPassword(
+        existingId: Long?,
+        domain: String,
+        username: String,
+        password: String,
+        notes: String,
+        url: String? = null,
+        packageId: String? = null
+    ): Long? {
+        if (password.isBlank()) return null
+
+        val normalizedDomain = DomainHelper.normalizeDomain(domain)
+            ?: domain.trim().lowercase().takeIf { it.isNotBlank() }
+            ?: return null
+
+        return write("saveResolvedPassword", null) { db ->
+            PasswordWriter.saveResolved(db, existingId, normalizedDomain, username, password, notes, url, packageId)
+        }
+    }
+
+    /** The exact marker text used for a brand-new autofill-saved row — see [saveResolvedPassword]. */
+    fun autofillSavedNote(): String = PasswordWriter.autofillSavedNote()
+
+    /**
+     * Same marker-merge/dedup logic [savePassword]'s own notes updates use
+     * internally, exposed for the field-level-encryption save path: that
+     * caller must decrypt an existing row's notes itself before merging
+     * (this function only ever operates on plain text) and re-encrypt the
+     * result after — see [saveResolvedPassword].
+     */
+    fun mergeAutofillNotes(existingNotesPlain: String?): String =
+        PasswordWriter.mergeNotesForUpdate(existingNotesPlain)
 
     // -----------------------------------------------------------------
     // Plumbing

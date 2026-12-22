@@ -77,7 +77,8 @@ information/   AutofillInformation (pure model), AutofillInformationStore (DataS
 identity/      field classifier, form resolver, filler, dataset planner (pure Kotlin)
 security/      DeviceSecurity (screen-lock check)
 settings/      AutofillPreferences, FillMode, AutofillSettingsActivity, AutofillPersonalDetailsActivity
-unlock/        AutofillUnlockActivity          transparent host for BiometricPrompt
+unlock/        AutofillUnlockActivity          transparent host for BiometricPrompt, now does a real Keystore-bound unwrap when needed
+vault/         AutofillVaultCrypto             encryption decision logic: decrypt for display, resolve+encrypt for save
 ```
 
 ## Quirks and limitations
@@ -89,7 +90,7 @@ unlock/        AutofillUnlockActivity          transparent host for BiometricPro
 - **Save-failure feedback is not custom:** if a save fails, the system shows its generic message. No toast/notification of our own yet.
 - **The Save card is built when the fill response is built**, so it can't tell "new login" from "update existing" and can't show the username before the user types it — the username is copied from the screen when the prompt appears. An empty username shows "—".
 - **Dropdown/save RemoteViews use explicit colour resources** (with `values-night` variants), not theme attributes — the system inflates them in another process. Only RemoteViews-safe widgets are allowed in those layouts (no plain `View`).
-- Passwords are read/written exactly as stored in the `password` column — this module adds no encryption layer.
+- **Encryption-aware, opt-in.** If the vault's field-level encryption (see `modules/passcodes-native-crypto`) is on, this module decrypts/encrypts `username`/`password`/`notes` itself via a new `vault/AutofillVaultCrypto.kt` — `passcodes-native-database-service` stays crypto-unaware on purpose (it only gained plumbing: an exact-domain query, a caller-resolved save path, an exposed notes-merge helper). Decryption only works if the user has also turned on "Use biometrics to unlock Autofill" (Encryption settings screen) or the app itself is unlocked; otherwise affected rows are dropped/refused rather than ever shown or saved as ciphertext. See `AGENT.md` §7.12 and `BUSINESS_RULES.md` BR-AF-10/BR-SEC-17 for the full design. **Not yet device-tested** (task #25) and the Kotlin side could only be reviewed by hand in the environment that wrote it — no generated `android/` Gradle project was available there to compile against.
 - Not yet verified on a range of real devices/keyboards/browsers; test on Chrome, a native app, with and without the lock, and with inline on and off.
 - **No automated tests ship with this module, by project convention** — Passcodes is built and fixed from real usage rather than anticipated test cases. Nothing here has been compiled or run on a device in the environment it was written in; verify on-device before relying on it.
 
@@ -154,7 +155,7 @@ No automated tests, by design (see "Quirks and limitations") — these are about
 
 ## Dependencies
 
-`passcodes-native-database-service` (Gradle: `implementation project(':passcodes-native-database-service')`), DataStore Preferences, AndroidX Biometric, AndroidX Autofill, Material 3, kotlinx-coroutines (core + android), lifecycle-runtime-ktx.
+`passcodes-native-database-service` (Gradle: `implementation project(':passcodes-native-database-service')`), `passcodes-native-crypto` (Gradle: `implementation project(':passcodes-native-crypto')`, added for the encryption-aware fill/save path — see "Quirks and limitations" above), DataStore Preferences, AndroidX Biometric, AndroidX Autofill, Material 3, kotlinx-coroutines (core + android), lifecycle-runtime-ktx.
 
 ## What changed in the recent rework
 
@@ -166,3 +167,4 @@ No automated tests, by design (see "Quirks and limitations") — these are about
 - Robustness: empty `FillResponse` no longer throws; unexpected exceptions in a request are caught instead of crashing the app process.
 - Personal details are entered entirely on a native screen (`AutofillPersonalDetailsActivity`, opened from Autofill settings) — there's no React Native entry point or bridge setter for them, and `isDeviceSecure()` was removed from the bridge (use `expo-local-authentication` from RN if you need that check).
 - No automated tests ship with this module — see "Quirks and limitations".
+- Made encryption-aware (new `vault/AutofillVaultCrypto.kt`, a new dependency on `passcodes-native-crypto`, and a real Keystore-bound unwrap in `AutofillUnlockActivity`), gated behind a new RN-side "Use biometrics to unlock Autofill" opt-in — see "Quirks and limitations" above, `AGENT.md` §7.12, `BUSINESS_RULES.md` BR-AF-10/BR-SEC-17.
