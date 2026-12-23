@@ -22,35 +22,9 @@ An app that take down the headache of remembering passwords. It is an open sourc
 
 [Visit Website](https://passcodesapp.github.io/Passcodes-Website/)
 
-> What we think of passcodes?
->
-> Password management is one of such thing that is as simple as remember a password yet, it very
-> important topic in term of security. So, we as developer of passcodes think to streamline and
-> securing the process as much as
-> possible. [Read more](https://passcodesapp.github.io/Passcodes-Docs/other-docs/project-overview/)
-
-## TOC
-
-- [Stats](#stats)
-  - [Star History](#star-history)
-- [Screen Shots](#screen-shots)
-- [Features](#features)
-- [Installation Steps](#installation-steps)
-- [Upgrading Steps](#upgrading-steps)
-- [Building The App](#building-the-app)
-- [Documentation](#documentation)
-  - [Changelog & Release Notes](#changelog--release-notes)
-- [Contribution Are Appreciated!!!](#contribution-are-appreciated)
-- [Security Policy](#security-policy)
-- [License](#license)
-
 ## Stats
 
-<details>
-
-<summary> (only accessible for contributors,
-
-with a access token in [star-history.com](https://www.star-history.com))
+only accessible for contributors, with a access token in [star-history.com](https://www.star-history.com)
 
 </summary>
 
@@ -68,12 +42,10 @@ with a access token in [star-history.com](https://www.star-history.com))
 
 ## Screen Shots
 
-<details open>
-  <img style="width: 40%; height: 100%; padding-right: 10px" src="https://github.com/user-attachments/assets/b6407ba3-be7f-4a5b-9e17-8e201ecf2ff3" />
-  <img style="width: 40%; height: 100%; padding-right: 10px" src="https://github.com/user-attachments/assets/930c18aa-7e38-4a56-a8e4-f5f1d2ee6e38" />
-  <img style="width: 40%; height: 100%; padding-right: 10px" src="https://github.com/user-attachments/assets/135f29cb-97ed-4cc3-acd6-4a606e9d8844" />
-  <img style="width: 40%; height: 100%; padding-right: 10px" src="https://github.com/user-attachments/assets/0c84450e-608d-4845-8771-2adba562e48d" />
-</details>
+<img style="max-height: 500px; padding-right: 10px" src="https://github.com/user-attachments/assets/b6407ba3-be7f-4a5b-9e17-8e201ecf2ff3" />
+<img style="max-height: 500px; padding-right: 10px" src="https://github.com/user-attachments/assets/930c18aa-7e38-4a56-a8e4-f5f1d2ee6e38" />
+<img style="max-height: 500px; padding-right: 10px" src="https://github.com/user-attachments/assets/135f29cb-97ed-4cc3-acd6-4a606e9d8844" />
+<img style="max-height: 500px; padding-right: 10px" src="https://github.com/user-attachments/assets/0c84450e-608d-4845-8771-2adba562e48d" />
 
 ## Features
 
@@ -195,27 +167,14 @@ It was a general, intuitive, short and sweet description, For more detailed desc
 file [building.md](https://passcodesapp.github.io/Passcodes-Docs/dev-docs/building/) in
 `PasscodesApp/Passcodes-Docs`.
 
-## Documentation
-
-You can check out support docs, provided
-in [@github:PasscodesApp/Passcodes-Docs](https://passcodesapp.github.io/Passcodes-Docs) Or You can even
-seek help on our [Discord community](https://discord.gg/kSSkYq7KAQ)
-
-### Changelog & Release Notes
-
-- [Casual Release
-  Notes](https://passcodesapp.github.io/Passcodes-Docs/user-docs/release-notes/)
-- [Professional
-  Changelog](https://passcodesapp.github.io/Passcodes-Docs/user-docs/changelog/)
-
 ## Contribution Are Appreciated!!!
 
 By contributing to project you, accept
 the:
 
-- [Terms For Contributions](https://passcodesapp.github.io/Passcodes-Docs/other-docs/terms-for-contributions/)
-- [CONTRIBUTING.md](https://passcodesapp.github.io/Passcodes-Docs/CONTRIBUTING/)
-- [MIT License](https://passcodesapp.github.io/Passcodes-Docs/LICENSE/).
+- [Terms For Contributions](https://github.com/PasscodesApp/Passcodes-Docs/blob/main/docs/contributing/terms-for-contributions.md)
+- [CONTRIBUTING.md](https://github.com/PasscodesApp/Passcodes-Docs/blob/main/docs/contributing/CONTRIBUTING.md)
+- [MIT License](https://github.com/PasscodesApp/Passcodes-Docs/blob/main/docs/contributing/LICENSE.md).
 
 ## Security Policy
 
@@ -227,60 +186,7 @@ Passcodes Project is licensed
 under [MIT](https://passcodesapp.github.io/Passcodes-Docs/LICENSE/) License.
 Downloading or using the app or any associated stuff would mean that you are okay and have accepted the license's terms.
 
----
+## Contact Us
 
-<details>
-   <summary>Expo Defualt Readme</summary>
-
-# Welcome to your Expo app 👋
-
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
-
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
-
-</details>
+- [Discord community](https://discord.gg/kSSkYq7KAQ)
+- [Changelog](https://passcodesapp.github.io/Passcodes-Website/changelog/)
