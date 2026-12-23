@@ -92,7 +92,9 @@ though only one step exists today:
   completed nor self-satisfied; if it's mandatory, render it full-screen
   instead of the app (same gating pattern `VaultUnlockScreen`/`LockScreen`
   already use in `src/app/_layout.tsx`); if none are pending, render the app
-  normally.
+  normally. This check sits **above** the existing `locked`/`needsUnlock`
+  checks in `AppContent` — decided in edge case 8 below: onboarding takes
+  priority over everything, including the older, unrelated app-lock screen.
 - Completing a step appends its id to the persisted list (and, for
   `encryption-setup` specifically, that's a side effect of the master
   password having been set — see section 2).
@@ -176,13 +178,11 @@ slate — no attempt to resume or remember a draft.
 **Edge case 8 (new) — the old app-lock feature (`useAppLock`/`LockScreen`,
 unrelated to the vault, biometric app-lock that already exists today)
 interacting with the new onboarding gate.** `src/app/_layout.tsx` today
-checks `locked` (old app-lock) before `needsUnlock` (vault). Onboarding needs
-to be slotted into that same chain, and the order matters: should a user who
-already has the old app-lock turned on see *that* lock screen first, then
-onboarding behind it — or should onboarding (nothing to protect yet, no
-master password exists at that point) come first, before even the old
-app-lock prompt? I don't think there's an obviously-correct answer here;
-see open questions (section 8).
+checks `locked` (old app-lock) before `needsUnlock` (vault). **Decided:**
+onboarding goes above everything, including the old app-lock screen — so
+the chain becomes `needsOnboarding` → `locked` → `needsUnlock` → app, in
+that order. A user with the old app-lock already on sees onboarding first,
+then (if still applicable) the app-lock prompt, then the app.
 
 **Edge case 9 (new) — Android system back button/gesture during the
 mandatory step.** Since this step is mandatory (no skip), the back gesture
@@ -209,21 +209,27 @@ New, specific to onboarding:
 - **No opt-out.** Unlike the current Settings screen, there's no toggle —
   this screen only ever asks for a password and confirmation, then
   continues.
-- **An explicit "I understand this can't be recovered" acknowledgment**,
-  not just a line of body text. Today, encryption is something a user
-  deliberately sought out and turned on; once mandatory, it's something
-  that happens to *everyone*, including people who will never read the
-  small print. I'd recommend a checkbox or equivalent explicit gesture
-  before "Continue" is enabled, given the support burden a silent "I forgot
-  my password" wave could create. This is a product decision, not mine to
-  make unilaterally — flagged in section 8.
+- **An explicit, required checkbox: "I understand this can't be
+  recovered."** Decided — not just body text. It needs to read as a real
+  statement of trust/dependency the user is placing in the app, not a
+  routine "got it" dismissal, and should be styled with real visual
+  weight (a strong warning color, not a muted caption) rather than
+  blending into the rest of the form. "Continue" stays disabled until it's
+  checked.
 - **A progress/busy state while `reencryptAll` runs**, reusing whatever
   loading affordance `encryption-settings.tsx`'s "Apply settings" button
   already has — for an install with many saved passwords this isn't
   instant, and the screen must not look frozen.
-- **Biometric unlock as an optional, skippable second step inside the same
-  flow** (not mandatory) — open question in section 8, since it's a small
-  addition but a real scope decision.
+- **Biometric unlock is explicitly NOT part of this flow.** Decided — it
+  stays exactly where it is today (Settings, after onboarding), and isn't
+  touched by the PRs below at all. This isn't just a scope cut: wiring
+  biometrics into the new onboarding step is being left for the maintainer
+  to build personally, as a deliberate way to get hands-on with both the
+  new onboarding framework and the existing encryption/biometric code
+  rather than taking it fully pre-built. The framework (section 3) should
+  stay straightforward enough that adding a second, optional step to it
+  later is an easy, well-exposed extension point — not a design that only
+  one mandatory step was ever meant to fit into.
 
 ## 6. Interrupted migration — the one real risk in this plan
 
@@ -270,30 +276,30 @@ needs confirming):
   concern, independent of this plan.
 - **Native Argon2id.** Explicitly parked already (see conversation/task
   history) — unrelated to onboarding.
-- **A staged/percentage rollout mechanism in-code.** Given this migrates
-  every existing user's real data essentially irreversibly (see section 6
-  and the risk note below), I'd lean on Play Console's built-in staged
-  rollout percentage for the release itself rather than building a
-  separate in-app flag — but that's an operational decision for you, not
-  something this plan needs to implement.
+- **A staged/percentage rollout.** Decided against — see section 8. Shipping
+  straight to everyone.
+- **Periodic re-entry of the master password while the app is already
+  unlocked** (a Telegram-style "re-confirm your passcode every so often,
+  even mid-session" feature). Raised as a future idea, explicitly out of
+  scope for this plan and not part of onboarding at all — noted here only
+  so it isn't lost, to revisit later as its own, separate task.
 
-## 8. Open questions for you
+## 8. Decisions
 
-1. Should the "I understand this can't be recovered" acknowledgment be a
-   literal checkbox/required gesture, or is the existing body-text warning
-   (same wording as today's Settings screen and `PRIVACY.md`) enough now
-   that it's mandatory rather than opt-in?
-2. Should biometric unlock setup be offered as an optional second step
-   right inside onboarding (nice UX, one less trip to Settings afterward),
-   or left out of onboarding entirely and only discoverable later from
-   Settings, as today?
-3. Edge case 8 — when a user already has the old app-lock feature on, should
-   that lock screen show *before* or *after* the new onboarding gate on
-   their first post-update launch?
-4. Rollout: do you want to gate this behind anything (a remote flag, a
-   staged Play Console rollout) before it reaches 100% of existing users
-   given the migration is effectively one-way, or ship it straight once
-   it's tested?
+Settled while writing this plan, so the breakdown in section 9 already
+reflects them:
+
+1. **The "can't be recovered" acknowledgment is a required checkbox**, not
+   just body text, styled with real warning weight (section 5).
+2. **Biometric unlock stays out of onboarding entirely** and is left for the
+   maintainer to add personally later, as a hands-on extension of the
+   framework rather than something pre-built (section 5).
+3. **Onboarding renders above everything**, including the older, separate
+   app-lock screen (edge case 8, section 4).
+4. **No staged rollout** — ships straight to all users. With a small,
+   directly-reachable user base, the effectively-one-way migration (section
+   6) is an acceptable risk; a problem can be handled by hand rather than
+   needing a percentage-based rollback path.
 
 ## 9. Suggested small-PR breakdown
 
@@ -301,16 +307,21 @@ Given the "smaller PRs" direction going forward, I'd split this into:
 
 1. **Onboarding framework (plumbing only, no behavior change).** The step
    registry, the persisted completed-steps setting, and the new gate wired
-   into `src/app/_layout.tsx` ahead of the vault-unlock gate — with zero
-   steps actually registered yet, so this PR is low-risk and easy to review
-   on its own, with nothing user-visible changing.
-2. **The encryption-setup step itself** — the screen, the mandatory
-   acknowledgment, wiring to the existing `reencryptAll`/enable-encryption
-   path, the state-detection self-healing logic from section 2, and the
-   platform gate from edge case 6. This is the PR that actually changes
-   user-facing behavior and should get the most device testing.
-3. **(Separate, later) Retire the opt-in Settings toggle**, once 1–2 have
+   into `src/app/_layout.tsx` **above** `locked`/`needsUnlock` (edge case 8)
+   — with zero steps actually registered yet, so this PR is low-risk and
+   easy to review on its own, with nothing user-visible changing.
+2. **The encryption-setup step itself** — the screen, the required
+   acknowledgment checkbox, wiring to the existing
+   `reencryptAll`/enable-encryption path, the state-detection self-healing
+   logic from section 2, and the platform gate from edge case 6. Does
+   **not** touch biometrics at all. This is the PR that actually changes
+   user-facing behavior and should get the most device testing, shipped
+   straight to all users per the rollout decision (section 8).
+3. **(Separate, later, maintainer-led) Biometric unlock as a second,
+   optional onboarding step**, built on top of the framework from PR 1 —
+   intentionally not something I'd pre-build (section 5).
+4. **(Separate, later) Retire the opt-in Settings toggle**, once 1–2 have
    shipped and proven out, per section 7.
 
-Open to reordering or splitting this further once you've read through it —
-this is the plan I'd want feedback on before writing any code.
+Ready to start on PR 1 whenever you want me to — it's pure plumbing with no
+behavior change, so there's nothing left to decide before writing it.
