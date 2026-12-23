@@ -53,15 +53,18 @@ internal object AutofillVaultCrypto {
      * [com.jeeldobariya.passcodes.autofill.unlock.AutofillUnlockActivity]
      * to do the Keystore unwrap, even if the user never turned on the
      * separate, older "lock my saved logins" preference: [PasscodesAutofillService]
-     * should route a *fill* through the locked/"tap to unlock" presentation
-     * (not yet wired up -- see NEXT.md/task #38), and already does route a
-     * *save* through [com.jeeldobariya.passcodes.autofill.unlock.AutofillSaveUnlock]
-     * this way, since without this there is no way for a cold-started
-     * Autofill process to ever get a key again except by the user
-     * reopening the main app. False whenever there's nothing to unwrap
-     * (no opt-in) -- then the existing safe stopgap (drop the rows /
-     * refuse the save) is still correct, since prompting would have
-     * nothing to unlock.
+     * routes a *fill* through the locked/"tap to unlock" presentation this
+     * way (see its `resolveBiometricGateActive`), and a *save* the same
+     * way through [com.jeeldobariya.passcodes.autofill.unlock.AutofillSaveUnlock],
+     * since without this there is no way for a cold-started Autofill
+     * process to ever get a key again except by the user reopening the
+     * main app. One real gap remains on a device with no biometric
+     * enrolled at all (nothing for either prompt to authenticate
+     * against): a fill still just drops the rows rather than offering a
+     * locked placeholder, since there'd be nothing to tap. False whenever
+     * there's nothing to unwrap (no opt-in) -- then the existing safe
+     * stopgap (drop the rows / refuse the save) is still correct, since
+     * prompting would have nothing to unlock.
      */
     fun needsUnlockToDecrypt(context: Context): Boolean =
         isEncryptionEnabled(context) && VaultKeyCache.get() == null && VaultKeyManager.isStored(context)
