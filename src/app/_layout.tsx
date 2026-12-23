@@ -1,6 +1,7 @@
 import Config from "@/config";
 import { RepositoryProvider } from "@/contexts/RepositoryContext";
 import { LockScreen, useAppLock } from "@/features/biometrics";
+import { useOnboardingScreen } from "@/features/onboarding";
 import { ToastProvider } from "@/features/toast";
 import {
   appThemes,
@@ -63,6 +64,12 @@ export default function RootLayout() {
 }
 
 function AppContent() {
+  // Mandatory onboarding steps (none registered yet -- see
+  // `features/onboarding`) take priority over everything below, including
+  // the older app-lock screen: a brand-new or just-updated install has
+  // nothing to lock/unlock yet until it's finished onboarding.
+  const onboardingScreen = useOnboardingScreen();
+
   // All App Lock behaviour (when to lock, re-locking after the app was in
   // the background, the unlock prompt) lives in the biometrics feature.
   const { locked, authenticating, message, unlock } = useAppLock();
@@ -80,6 +87,10 @@ function AppContent() {
     unlockingWithBiometrics,
     unlockWithBiometrics,
   } = useVaultSession();
+
+  if (onboardingScreen) {
+    return onboardingScreen;
+  }
 
   if (locked) {
     return (
