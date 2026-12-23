@@ -163,18 +163,16 @@ These fingerprints identify the expected signing certificate, not the individual
       npm run build:develop
       ```
 
-It was a general, intuitive, short and sweet description, For more detailed description, Visit the
-file [building.md](https://passcodesapp.github.io/Passcodes-Docs/dev-docs/building/) in
-`PasscodesApp/Passcodes-Docs`.
+It was a general, intuitive, short and sweet description, For more detailed description, Visit [building.md](building.md).
 
 ## Contribution Are Appreciated!!!
 
 By contributing to project you, accept
 the:
 
-- [Terms For Contributions](https://github.com/PasscodesApp/Passcodes-Docs/blob/main/docs/contributing/terms-for-contributions.md)
-- [CONTRIBUTING.md](https://github.com/PasscodesApp/Passcodes-Docs/blob/main/docs/contributing/CONTRIBUTING.md)
-- [MIT License](https://github.com/PasscodesApp/Passcodes-Docs/blob/main/docs/contributing/LICENSE.md).
+- [Terms For Contributions](TERMS-FOR-CONTRIBUTIONS.md)
+- [CONTRIBUTING.md](CONTRIBUTING.md)
+- [MIT License](LICENSE.md).
 
 ## Security Policy
 
@@ -182,8 +180,7 @@ Available over at [PasscodesApp/Passcodes-Docs](https://passcodesapp.github.io/P
 
 ## License
 
-Passcodes Project is licensed
-under [MIT](https://passcodesapp.github.io/Passcodes-Docs/LICENSE/) License.
+Passcodes Project is licensed under [MIT](LICENSE.md) License.
 Downloading or using the app or any associated stuff would mean that you are okay and have accepted the license's terms.
 
 ## Contact Us
