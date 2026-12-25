@@ -1,7 +1,9 @@
 import Config from "@/config";
 import { RepositoryProvider } from "@/contexts/RepositoryContext";
 import { LockScreen, useAppLock } from "@/features/biometrics";
+import { useOnboardingScreen } from "@/features/onboarding";
 import { ToastProvider } from "@/features/toast";
+import { useVaultSession, VaultUnlockScreen } from "@/features/vault";
 import {
   appThemes,
   iconResolver,
@@ -10,7 +12,6 @@ import {
 } from "@/libs/theme";
 import { PortalHost } from "@rootnative/components/portal";
 import { ThemeProvider } from "@rootnative/core";
-import { useVaultSession, VaultUnlockScreen } from "@/features/vault";
 import { NavigationBar } from "expo-navigation-bar";
 import { ThemeProvider as NavigationThemeProvider, Slot } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -23,6 +24,10 @@ import { runCryptoSelfTest } from "@/features/crypto";
 export default function RootLayout() {
   let systemScheme = useColorScheme();
   let isDarkScheme = systemScheme === "dark";
+
+  // All App Lock behaviour (when to lock, re-locking after the app was in
+  // the background, the unlock prompt) lives in the biometrics feature.
+  const { locked, authenticating, message, unlock } = useAppLock();
 
   useEffect(() => {
     StatusBar.setStyle("auto");
@@ -53,7 +58,15 @@ export default function RootLayout() {
             theme={isDarkScheme ? paperThemes.dark : paperThemes.light}
           >
             <RepositoryProvider dbName={Config.DATABASE_NAME}>
-              <AppContent />
+              {locked ? (
+                <LockScreen
+                  onUnlock={unlock}
+                  busy={authenticating}
+                  message={message}
+                />
+              ) : (
+                <AppContent />
+              )}
             </RepositoryProvider>
           </PaperProvider>
         </NavigationThemeProvider>
@@ -63,9 +76,10 @@ export default function RootLayout() {
 }
 
 function AppContent() {
-  // All App Lock behaviour (when to lock, re-locking after the app was in
-  // the background, the unlock prompt) lives in the biometrics feature.
-  const { locked, authenticating, message, unlock } = useAppLock();
+  // Mandatory onboarding steps (none registered yet -- see
+  // `features/onboarding`) take priority over everything;
+  // below including the vault unlockscreen, but not the in-app lock.
+  const onboardingScreen = useOnboardingScreen();
 
   // The vault key only ever lives in memory for the current process (see
   // `src/features/vault`), so whenever encryption is on, each fresh launch
@@ -81,10 +95,8 @@ function AppContent() {
     unlockWithBiometrics,
   } = useVaultSession();
 
-  if (locked) {
-    return (
-      <LockScreen onUnlock={unlock} busy={authenticating} message={message} />
-    );
+  if (onboardingScreen) {
+    return onboardingScreen;
   }
 
   if (needsUnlock) {
