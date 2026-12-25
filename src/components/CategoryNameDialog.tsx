@@ -114,13 +114,13 @@ export default function CategoryNameDialog({
               maxLength={CATEGORY_NAME_MAX_LENGTH}
               autoFocus
               error={!!error}
-              supportingText={error || undefined}
+              supportingText={error}
               onSubmitEditing={handleSubmit}
             />
 
             <View style={{ flexDirection: "row-reverse", gap: 4 }}>
               <Button
-                mode="contained"
+                mode="text"
                 onPress={handleSubmit}
                 loading={isSubmitting}
                 disabled={isSubmitting}
@@ -128,7 +128,7 @@ export default function CategoryNameDialog({
                 {confirmLabel}
               </Button>
 
-              <Button onPress={onCancel} disabled={isSubmitting}>
+              <Button mode="text" onPress={onCancel} disabled={isSubmitting}>
                 Cancel
               </Button>
             </View>
