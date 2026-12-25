@@ -15,6 +15,13 @@
       "when": 1792519678207,
       "tag": "0001_v2_unixtimestamp_softdelete_applictionids",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798213187117,
+      "tag": "0002_adds_category_color_column",
+      "breakpoints": true
     }
   ]
 }
