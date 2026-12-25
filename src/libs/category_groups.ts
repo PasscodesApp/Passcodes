@@ -26,6 +26,7 @@ export type CategoryGroup = {
 /** One folder of the folders layout (count = ALL passwords of it). */
 export type FolderData = {
   key: string;
+  color: string;
   categoryId: number | null;
   name: string;
   count: number;
@@ -85,6 +86,7 @@ export function useCategoryGroups(
       key: String(category.id),
       categoryId: category.id,
       name: category.name,
+      color: category.color,
       count: counts.get(category.id) ?? 0,
     }));
 
@@ -94,6 +96,7 @@ export function useCategoryGroups(
       key: UNCATEGORIZED_KEY,
       categoryId: null,
       name: UNCATEGORIZED_LABEL,
+      color: "#3685B5",
       count: counts.get(null) ?? 0,
     });
 

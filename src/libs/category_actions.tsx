@@ -11,6 +11,15 @@ import {
 import { useCallback, useState } from "react";
 import { Alert } from "react-native";
 
+const generateRandomColor = () => {
+  const hexRange = "0123456789ABCDEF";
+  let color = "#";
+  for (let i = 0; i < 6; i++) {
+    color += hexRange[Math.floor(Math.random() * 16)];
+  }
+  return color;
+};
+
 /** The UI calls the same thing "category" or "folder" depending on layout. */
 export type CategoryNoun = "category" | "folder";
 
@@ -120,7 +129,8 @@ export function useCategoryActions(noun: CategoryNoun) {
                   {
                     text: "Delete",
                     style: "destructive",
-                    onPress: () => runDelete(category, "delete", count, onDeleted),
+                    onPress: () =>
+                      runDelete(category, "delete", count, onDeleted),
                   },
                 ],
               ),
@@ -128,7 +138,8 @@ export function useCategoryActions(noun: CategoryNoun) {
           {
             // The safe default.
             text: `Move to ${UNCATEGORIZED_LABEL}`,
-            onPress: () => runDelete(category, "uncategorize", count, onDeleted),
+            onPress: () =>
+              runDelete(category, "uncategorize", count, onDeleted),
           },
         ],
       );
@@ -157,13 +168,15 @@ export function useCategoryActions(noun: CategoryNoun) {
     [confirmDelete],
   );
 
+  let color = generateRandomColor();
+
   const dialogElement =
     dialog?.mode === "create" ? (
       <CategoryNameDialog
         title={`Create ${Noun}`}
         confirmLabel="Create"
         onSubmit={async (name) => {
-          await categoryRepository.create(name);
+          await categoryRepository.create(name, color);
           setDialog(null);
           showToast(`${Noun} created`);
         }}
@@ -175,7 +188,7 @@ export function useCategoryActions(noun: CategoryNoun) {
         confirmLabel="Rename"
         initialName={dialog.category.name}
         onSubmit={async (name) => {
-          await categoryRepository.rename(dialog.category.id, name);
+          await categoryRepository.rename(dialog.category.id, name, color);
           setDialog(null);
           showToast(`${Noun} renamed`);
         }}

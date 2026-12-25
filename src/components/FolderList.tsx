@@ -13,15 +13,6 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 
-const generateRandomColor = () => {
-  const hexRange = "0123456789ABCDEF";
-  let color = "#";
-  for (let i = 0; i < 6; i++) {
-    color += hexRange[Math.floor(Math.random() * 16)];
-  }
-  return color;
-};
-
 type FolderListProps = {
   folders: FolderData[];
   hasCategories: boolean;
@@ -48,7 +39,6 @@ function FolderList({
     ({ item }: { item: FolderData }) => (
       <FolderCard
         folder={item}
-        folderColor={generateRandomColor()} // "#cd1fc7" // : colors.onPrimaryContainer
         onOpen={onOpenFolder}
         onOpenActions={onOpenActions}
       />
