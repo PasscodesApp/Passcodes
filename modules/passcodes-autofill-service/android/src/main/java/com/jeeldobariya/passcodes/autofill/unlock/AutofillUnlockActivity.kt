@@ -164,6 +164,23 @@ class AutofillUnlockActivity : AppCompatActivity() {
             return
         }
 
+        // Same three cases as the saved-login path above: once personal
+        // details are encrypted (AutofillInformationStore) and the cache
+        // has gone cold, this tap must also re-warm it via a crypto-bound
+        // Keystore unwrap -- otherwise completeWithIdentity's subsequent
+        // AutofillInformationStore.get() would have nothing to decrypt
+        // with and would just deliver an empty record.
+        if (AutofillVaultCrypto.isEncryptionEnabled(applicationContext) && VaultKeyCache.get() == null) {
+            if (!VaultKeyManager.isStored(applicationContext)) {
+                finishCancelled()
+                return
+            }
+            showBiometricPrompt(destination, requireCryptoUnwrap = true) {
+                completeWithIdentity(payload)
+            }
+            return
+        }
+
         showBiometricPrompt(destination) { completeWithIdentity(payload) }
     }
 

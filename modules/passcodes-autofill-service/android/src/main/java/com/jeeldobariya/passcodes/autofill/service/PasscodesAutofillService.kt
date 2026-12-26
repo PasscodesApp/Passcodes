@@ -4,8 +4,10 @@ import com.jeeldobariya.passcodes.autofill.identity.FillValue
 import com.jeeldobariya.passcodes.autofill.identity.IdentityDatasetPlanner
 import com.jeeldobariya.passcodes.autofill.identity.IdentityFiller
 import com.jeeldobariya.passcodes.autofill.identity.IdentityPartition
+import com.jeeldobariya.passcodes.autofill.identity.PlanKind
 import com.jeeldobariya.passcodes.autofill.identity.PlannedDataset
 import com.jeeldobariya.passcodes.autofill.identity.PlannedField
+import com.jeeldobariya.passcodes.autofill.identity.Selection
 import com.jeeldobariya.passcodes.autofill.information.AutofillInformationStore
 import com.jeeldobariya.passcodes.autofill.parser.AutofillRequestParser
 import com.jeeldobariya.passcodes.autofill.parser.AutofillValues
@@ -184,10 +186,20 @@ class PasscodesAutofillService : AutofillService() {
             }
         }
 
-        val information = if (identityFields.isEmpty() || !DeviceSecurity.isDeviceSecure(applicationContext)) {
-            null // no personal details without a secure lock screen
-        } else {
+        val identityAvailable = identityFields.isNotEmpty() && DeviceSecurity.isDeviceSecure(applicationContext)
+
+        // While locked, personal details are never decrypted just to plan
+        // suggestions -- that would defeat the point of "locked". Instead
+        // one generic, placeholder-only dataset is offered per on-screen
+        // field group (contact / address / birth date), built straight
+        // from the already-known screen structure rather than the user's
+        // real saved values -- no "+1 more email" style alternatives until
+        // unlocked, since those genuinely need the real count. A fresh
+        // fill request after the user unlocks shows the full breakdown.
+        val information = if (identityAvailable && !biometricGateActive) {
             AutofillInformationStore.get(applicationContext)
+        } else {
+            null
         }
 
         currentCoroutineContext().ensureActive()
@@ -208,22 +220,29 @@ class PasscodesAutofillService : AutofillService() {
             offered++
         }
 
-        if (information != null && !information.isEmpty) {
-            val planned = IdentityDatasetPlanner.plan(
+        val plannedIdentity: List<PlannedDataset<AutofillId>> = when {
+            !identityAvailable -> emptyList()
+            biometricGateActive -> lockedIdentityPlan(identityFields).take(MAX_IDENTITY_DATASETS)
+            information != null && !information.isEmpty -> IdentityDatasetPlanner.plan(
                 info = information,
                 fields = identityFields.map { PlannedField(it.autofillId, it.spec) },
                 maxDatasets = MAX_IDENTITY_DATASETS
             )
-            for (plan in planned) {
-                val inlineSpec = inlineRequest?.let { pickInlineSpec(it, slot++) }
-                val dataset = if (biometricGateActive) {
-                    buildLockedIdentityDataset(plan, destination, inlineSpec)
-                } else {
-                    buildIdentityDataset(plan, information, inlineSpec)
-                }
-                responseBuilder.addDataset(dataset)
-                offered++
+            else -> emptyList()
+        }
+
+        for (plan in plannedIdentity) {
+            val inlineSpec = inlineRequest?.let { pickInlineSpec(it, slot++) }
+            val dataset = if (biometricGateActive) {
+                buildLockedIdentityDataset(plan, destination, inlineSpec)
+            } else {
+                // information is guaranteed non-null and non-empty here:
+                // plannedIdentity is only non-empty via the third branch
+                // above, which already checked both.
+                buildIdentityDataset(plan, information!!, inlineSpec)
             }
+            responseBuilder.addDataset(dataset)
+            offered++
         }
 
         // Even with nothing to offer, still let the user save whatever
@@ -370,6 +389,35 @@ class PasscodesAutofillService : AutofillService() {
         }
         return datasetBuilder.build()
     }
+
+    /**
+     * One generic, placeholder-only dataset per on-screen identity
+     * partition (contact / address / birth date) -- grouped straight from
+     * the screen's own recognised fields, never from the user's real
+     * saved values, so this works even while the vault key cache is cold
+     * (no decrypt needed to decide what to offer). Tapping one and
+     * unlocking resolves the real, default-selection value for that
+     * partition via [AutofillUnlockActivity]'s completeWithIdentity --
+     * there are no "+1 more email/phone" alternatives here, since those
+     * genuinely need to know the real count; a fresh fill request after
+     * unlocking shows the full breakdown instead.
+     */
+    private fun lockedIdentityPlan(identityFields: List<IdentityField>): List<PlannedDataset<AutofillId>> =
+        identityFields
+            .groupBy { it.spec.kind.partition }
+            .map { (partition, group) ->
+                PlannedDataset(
+                    kind = when (partition) {
+                        IdentityPartition.CONTACT -> PlanKind.CONTACT_BUNDLE
+                        IdentityPartition.ADDRESS -> PlanKind.ADDRESS
+                        IdentityPartition.BIRTH_DATE -> PlanKind.BIRTH_DATE
+                    },
+                    partition = partition,
+                    selection = Selection(),
+                    summary = "", // unused while locked -- see AutofillPresentationFactory.displayForIdentity
+                    fields = group.map { PlannedField(it.autofillId, it.spec) }
+                )
+            }
 
     /**
      * Personal details, locked: placeholders only. The intent carries
