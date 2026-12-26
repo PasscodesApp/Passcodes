@@ -78,6 +78,9 @@
 
     <string name="autofill_details_warning_no_lock_title">Won\'t be filled yet</string>
     <string name="autofill_details_warning_no_lock_body">This device has no screen lock. You can still save your details, but Passcodes will not offer them on any form until you set up a PIN, pattern, password or biometric.</string>
+    <string name="autofill_details_warning_locked_title">Open Passcodes to continue</string>
+    <string name="autofill_details_warning_locked_body">Your personal details are encrypted. Open and unlock Passcodes first, then come back here to view or edit them.</string>
+    <string name="autofill_details_save_failed_locked">Couldn\'t save — open and unlock Passcodes first, then try again.</string>
     <string name="autofill_details_warning_local_title">Stored on this device only</string>
     <string name="autofill_details_warning_local_body">Not backed up, imported or exported — if you reinstall Passcodes or switch devices, you\'ll need to re-enter these.</string>
 

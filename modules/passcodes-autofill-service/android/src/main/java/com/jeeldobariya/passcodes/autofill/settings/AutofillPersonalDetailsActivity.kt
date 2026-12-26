@@ -26,6 +26,8 @@ import com.jeeldobariya.passcodes.autofill.information.AutofillInformationStore
 import com.jeeldobariya.passcodes.autofill.information.EmailEntry
 import com.jeeldobariya.passcodes.autofill.information.PhoneEntry
 import com.jeeldobariya.passcodes.autofill.security.DeviceSecurity
+import com.jeeldobariya.passcodes.autofill.vault.AutofillVaultCrypto
+import com.jeeldobariya.passcodes.crypto.VaultKeyCache
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,6 +46,7 @@ import java.util.Calendar
 class AutofillPersonalDetailsActivity : AppCompatActivity() {
 
     private lateinit var lockWarningCard: MaterialCardView
+    private lateinit var vaultLockedCard: MaterialCardView
     private lateinit var firstNameField: TextInputEditText
     private lateinit var lastNameField: TextInputEditText
     private lateinit var fullNameField: TextInputEditText
@@ -90,11 +93,23 @@ class AutofillPersonalDetailsActivity : AppCompatActivity() {
         saveButton.setOnClickListener { save() }
         clearButton.setOnClickListener { confirmClear() }
 
-        loadExistingDetails()
+        // Personal details are encrypted the same way passwords are (see
+        // AutofillInformationStore) -- without a usable vault key there's
+        // nothing to safely read or write. Rather than show a blank form
+        // (which could look like "no details saved" and invite the user
+        // to re-enter everything, silently overwriting their real data
+        // once a key does become available), skip loading entirely and
+        // point them at the main app first.
+        if (AutofillVaultCrypto.isEncryptionEnabled(applicationContext) && VaultKeyCache.get() == null) {
+            vaultLockedCard.visibility = View.VISIBLE
+        } else {
+            loadExistingDetails()
+        }
     }
 
     private fun bindViews() {
         lockWarningCard = findViewById(R.id.details_lock_warning_card)
+        vaultLockedCard = findViewById(R.id.details_vault_locked_card)
         firstNameField = findViewById(R.id.details_first_name)
         lastNameField = findViewById(R.id.details_last_name)
         fullNameField = findViewById(R.id.details_full_name)
@@ -304,8 +319,21 @@ class AutofillPersonalDetailsActivity : AppCompatActivity() {
         clearButton.isEnabled = false
         val requested = collect()
         lifecycleScope.launch {
-            withContext(NonCancellable) {
-                AutofillInformationStore.set(applicationContext, requested)
+            try {
+                withContext(NonCancellable) {
+                    AutofillInformationStore.set(applicationContext, requested)
+                }
+            } catch (e: AutofillInformationStore.VaultLockedException) {
+                // The cache can in principle go cold mid-edit (its TTL
+                // elapsing while this screen was open) even though
+                // onCreate found it warm -- rare, but never silently drop
+                // what the user typed or write it as plain text. Leave
+                // the form exactly as they left it so they can retry
+                // after unlocking.
+                Toast.makeText(applicationContext, R.string.autofill_details_save_failed_locked, Toast.LENGTH_LONG).show()
+                saveButton.isEnabled = true
+                clearButton.isEnabled = true
+                return@launch
             }
             Toast.makeText(applicationContext, R.string.autofill_details_saved, Toast.LENGTH_SHORT).show()
             finish()
