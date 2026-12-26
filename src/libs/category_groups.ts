@@ -5,7 +5,10 @@ import {
 import type { passwords } from "@/db/schema";
 import { decryptPasswordRow } from "@/features/vault/cipher";
 import { sortPasswords, type PasswordSortMode } from "@/libs/password_sort";
-import { UNCATEGORIZED_LABEL } from "@/repositories/CategoryRepository";
+import {
+  UNCATEGORIZED_COLOR,
+  UNCATEGORIZED_LABEL,
+} from "@/repositories/CategoryRepository";
 import { useLiveQuery } from "drizzle-orm/expo-sqlite";
 import { useMemo } from "react";
 
@@ -19,6 +22,7 @@ export type CategoryGroup = {
   /** `null` = Uncategorized */
   categoryId: number | null;
   name: string;
+  color: string;
   count: number;
   passwords: Password[];
 };
@@ -26,9 +30,9 @@ export type CategoryGroup = {
 /** One folder of the folders layout (count = ALL passwords of it). */
 export type FolderData = {
   key: string;
-  color: string;
   categoryId: number | null;
   name: string;
+  color: string;
   count: number;
 };
 
@@ -96,7 +100,7 @@ export function useCategoryGroups(
       key: UNCATEGORIZED_KEY,
       categoryId: null,
       name: UNCATEGORIZED_LABEL,
-      color: "#3685B5",
+      color: UNCATEGORIZED_COLOR,
       count: counts.get(null) ?? 0,
     });
 
@@ -151,6 +155,7 @@ export function useCategoryGroups(
           key: String(category.id),
           categoryId: category.id,
           name: category.name,
+          color: category.color,
           count: items.length,
           passwords: sortPasswords(items, sortMode),
         });
@@ -164,6 +169,7 @@ export function useCategoryGroups(
         key: UNCATEGORIZED_KEY,
         categoryId: null,
         name: UNCATEGORIZED_LABEL,
+        color: UNCATEGORIZED_COLOR,
         count: uncategorized.length,
         passwords: sortPasswords(uncategorized, sortMode),
       });

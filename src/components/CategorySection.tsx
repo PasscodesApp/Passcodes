@@ -35,7 +35,7 @@ function CategorySection({
   const collapsed = useIsCollapsed(group.key);
   const expanded = forceExpanded || !collapsed;
 
-  const { categoryId, name, count } = group;
+  const { categoryId, name, count, color } = group;
 
   return (
     <View style={styles.section}>
@@ -81,14 +81,17 @@ function CategorySection({
             variant="standard"
             icon="dots-vertical"
             accessibilityLabel={`Actions for ${name}`}
-            onPress={() => onOpenActions({ id: categoryId, name })}
+            onPress={() => onOpenActions({ id: categoryId, name, color })}
           />
         )}
       </View>
 
       <Collapsible expanded={expanded}>
         {group.passwords.length > 0 ? (
-          <PasswordCardGrid passwords={group.passwords} numColumns={numColumns} />
+          <PasswordCardGrid
+            passwords={group.passwords}
+            numColumns={numColumns}
+          />
         ) : (
           <View
             style={[

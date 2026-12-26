@@ -3,6 +3,7 @@ import Text from "@/components/Text";
 import {
   CATEGORY_NAME_MAX_LENGTH,
   CategoryValidationError,
+  UNCATEGORIZED_COLOR,
 } from "@/repositories/CategoryRepository";
 import { useState } from "react";
 import {
@@ -18,12 +19,13 @@ type CategoryNameDialogProps = {
   title: string;
   confirmLabel: string;
   initialName?: string;
+  initialColor?: string;
   /**
    * Called with the typed name. Throw to keep the dialog open, a
    * `CategoryValidationError` message is shown under the field.
    * The PARENT closes the dialog after a successful submit.
    */
-  onSubmit: (name: string) => Promise<void>;
+  onSubmit: (name: string, color: string) => Promise<void>;
   onCancel: () => void;
 };
 
@@ -38,13 +40,15 @@ export default function CategoryNameDialog({
   title,
   confirmLabel,
   initialName = "",
+  initialColor = "",
   onSubmit,
   onCancel,
 }: CategoryNameDialogProps) {
   const theme = useTheme();
 
   const [name, setName] = useState(initialName);
-  const [error, setError] = useState("");
+  const [color, setColor] = useState(initialColor);
+  const [error, setError] = useState(""); // TODO: make specfic error.
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit() {
@@ -56,7 +60,7 @@ export default function CategoryNameDialog({
     setError("");
 
     try {
-      await onSubmit(name);
+      await onSubmit(name, color);
     } catch (err) {
       if (err instanceof CategoryValidationError) {
         setError(err.message);
@@ -115,7 +119,20 @@ export default function CategoryNameDialog({
               autoFocus
               error={!!error}
               supportingText={error}
-              onSubmitEditing={handleSubmit}
+            />
+
+            <FormTextField
+              label="Color"
+              value={color}
+              onChangeText={(text) => {
+                setColor(text);
+                // setError("");
+              }}
+              placeholder={UNCATEGORIZED_COLOR}
+              placeholderTextColor={"#9e9e9e"}
+              maxLength={7}
+              error={!!error}
+              supportingText={error}
             />
 
             <View style={{ flexDirection: "row-reverse", gap: 4 }}>

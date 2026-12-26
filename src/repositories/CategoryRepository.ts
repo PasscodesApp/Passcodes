@@ -11,6 +11,7 @@ export const CATEGORY_NAME_MAX_LENGTH = 40;
  * Change it here and it changes everywhere.
  */
 export const UNCATEGORIZED_LABEL = "Uncategorized";
+export const UNCATEGORIZED_COLOR = "#3685B5";
 
 /**
  * Thrown for invalid user input (empty / too long / duplicate name).

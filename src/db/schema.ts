@@ -18,7 +18,7 @@ import {
 export const categories = sqliteTable("categories", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
-  color: text("color").notNull().default("#E5A9A9"),
+  color: text("color").notNull().default("#E5A9A9"), // #3685B5 either can work.
 
   createdAt: integer("created_at")
     .notNull()

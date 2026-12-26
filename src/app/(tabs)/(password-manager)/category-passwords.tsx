@@ -12,14 +12,21 @@ import {
 import { decryptPasswordRow } from "@/features/vault/cipher";
 import { useCategoryActions } from "@/libs/category_actions";
 import { FAB_CLEARANCE } from "@/libs/fab_layout";
-import { sortPasswords, toggleSortMode, useSortMode } from "@/libs/password_sort";
+import {
+  sortPasswords,
+  toggleSortMode,
+  useSortMode,
+} from "@/libs/password_sort";
 import { SAFE_AREA } from "@/libs/safe_area";
 import {
   clearSelection,
   useSelectionBackHandler,
 } from "@/libs/selection_store";
 import { useScrolled } from "@/libs/use_scrolled";
-import { UNCATEGORIZED_LABEL } from "@/repositories/CategoryRepository";
+import {
+  UNCATEGORIZED_COLOR,
+  UNCATEGORIZED_LABEL,
+} from "@/repositories/CategoryRepository";
 import type { AppBarAction } from "@rootnative/components/appbar";
 import { useTheme } from "@rootnative/core";
 import { FlashList } from "@shopify/flash-list";
@@ -84,6 +91,12 @@ export default function CategoryPasswordsScreen() {
       : (categoryList.find((category) => category.id === categoryId)?.name ??
         "Folder");
 
+  const categoryColor =
+    categoryId === null
+      ? UNCATEGORIZED_COLOR
+      : (categoryList.find((category) => category.id === categoryId)?.color ??
+        UNCATEGORIZED_COLOR);
+
   const toggleGrid = useCallback(() => setForceGrid((g) => !g), []);
 
   const visibleIds = useMemo(
@@ -106,8 +119,9 @@ export default function CategoryPasswordsScreen() {
             icon: "dots-vertical",
             accessibilityLabel: "Folder actions",
             onPress: () =>
-              openActions({ id: categoryId, name: title }, () =>
-                router.back(),
+              openActions(
+                { id: categoryId, name: title, color: categoryColor },
+                () => router.back(),
               ),
           },
         ]),

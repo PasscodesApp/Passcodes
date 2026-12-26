@@ -23,7 +23,7 @@ const generateRandomColor = () => {
 /** The UI calls the same thing "category" or "folder" depending on layout. */
 export type CategoryNoun = "category" | "folder";
 
-export type CategoryRef = { id: number; name: string };
+export type CategoryRef = { id: number; name: string; color: string };
 
 type DialogState =
   | { mode: "create" }
@@ -168,14 +168,13 @@ export function useCategoryActions(noun: CategoryNoun) {
     [confirmDelete],
   );
 
-  let color = generateRandomColor();
-
   const dialogElement =
     dialog?.mode === "create" ? (
       <CategoryNameDialog
         title={`Create ${Noun}`}
         confirmLabel="Create"
-        onSubmit={async (name) => {
+        initialColor={generateRandomColor()}
+        onSubmit={async (name, color) => {
           await categoryRepository.create(name, color);
           setDialog(null);
           showToast(`${Noun} created`);
@@ -187,7 +186,8 @@ export function useCategoryActions(noun: CategoryNoun) {
         title={`Rename ${Noun}`}
         confirmLabel="Rename"
         initialName={dialog.category.name}
-        onSubmit={async (name) => {
+        initialColor={dialog.category.color} // TODO: need old color.
+        onSubmit={async (name, color) => {
           await categoryRepository.rename(dialog.category.id, name, color);
           setDialog(null);
           showToast(`${Noun} renamed`);
