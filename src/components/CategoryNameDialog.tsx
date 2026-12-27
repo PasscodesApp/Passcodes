@@ -3,7 +3,6 @@ import Text from "@/components/Text";
 import {
   CATEGORY_NAME_MAX_LENGTH,
   CategoryValidationError,
-  UNCATEGORIZED_COLOR,
 } from "@/repositories/CategoryRepository";
 import { useState } from "react";
 import {
@@ -14,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { Button, useTheme } from "react-native-paper";
+import ColorPicker from "react-native-wheel-color-picker";
 
 type CategoryNameDialogProps = {
   title: string;
@@ -121,19 +121,23 @@ export default function CategoryNameDialog({
               supportingText={error}
             />
 
-            <FormTextField
-              label="Color"
-              value={color}
-              onChangeText={(text) => {
-                setColor(text);
-                // setError("");
+            <View
+              style={{
+                height: 250,
+                marginBottom: 40,
               }}
-              placeholder={UNCATEGORIZED_COLOR}
-              placeholderTextColor={"#9e9e9e"}
-              maxLength={7}
-              error={!!error}
-              supportingText={error}
-            />
+            >
+              <ColorPicker
+                color={color}
+                onColorChange={(newColor) => setColor(newColor)}
+                thumbSize={20}
+                sliderSize={20}
+                noSnap={true}
+                row={false}
+                swatches={true}
+                swatchesLast={true}
+              />
+            </View>
 
             <View style={{ flexDirection: "row-reverse", gap: 4 }}>
               <Button
