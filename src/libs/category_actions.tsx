@@ -1,4 +1,4 @@
-import CategoryNameDialog from "@/components/CategoryNameDialog";
+import CategoryDialog from "@/components/CategoryDialog";
 import {
   useCategoryRepository,
   usePasswordRepository,
@@ -170,7 +170,7 @@ export function useCategoryActions(noun: CategoryNoun) {
 
   const dialogElement =
     dialog?.mode === "create" ? (
-      <CategoryNameDialog
+      <CategoryDialog
         title={`Create ${Noun}`}
         confirmLabel="Create"
         initialColor={generateRandomColor()}
@@ -182,7 +182,7 @@ export function useCategoryActions(noun: CategoryNoun) {
         onCancel={() => setDialog(null)}
       />
     ) : dialog?.mode === "edit" ? (
-      <CategoryNameDialog
+      <CategoryDialog
         title={`Edit ${Noun}`}
         confirmLabel="Edit"
         initialName={dialog.category.name}

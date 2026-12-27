@@ -15,7 +15,7 @@ import {
 import { Button, useTheme } from "react-native-paper";
 import ColorPicker from "react-native-wheel-color-picker";
 
-type CategoryNameDialogProps = {
+type CategoryDialogProps = {
   title: string;
   confirmLabel: string;
   initialName?: string;
@@ -30,20 +30,20 @@ type CategoryNameDialogProps = {
 };
 
 /**
- * Name dialog shared by "Create Category" (password form + manage screen)
- * and "Rename Category".
+ * Category dialog shared by "Create Category" (password form + manage screen)
+ * and "Edit Category".
  *
  * Uses React Native's `Modal` (not Paper's Portal based Dialog) so it also
  * works on top of the native formSheet of the Add Password screen.
  */
-export default function CategoryNameDialog({
+export default function CategoryDialog({
   title,
   confirmLabel,
   initialName = "",
   initialColor = "",
   onSubmit,
   onCancel,
-}: CategoryNameDialogProps) {
+}: CategoryDialogProps) {
   const theme = useTheme();
 
   const [name, setName] = useState(initialName);
