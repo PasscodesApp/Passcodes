@@ -18,7 +18,7 @@ type Props = {
  * `content` / `actions` / `icon` / `scrollable` props, but that new API isn't
  * documented anywhere publicly yet (no docs page, no migration guide), so
  * guessing its shape risks the same kind of silent breakage the FAB
- * `size="small"` crash was. This mirrors `CategoryNameDialog`, which already
+ * `size="small"` crash was. This mirrors `CategoryDialog`, which already
  * uses this same pattern in this codebase.
  */
 export default function FaviconProviderDialog({ visible, onDismiss }: Props) {

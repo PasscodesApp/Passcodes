@@ -9,19 +9,23 @@ import { Pressable, StyleSheet, View } from "react-native";
 type FolderCardProps = {
   folder: FolderData;
   onOpen: (categoryId: number | null) => void;
-  onOpenActions: (category: { id: number; name: string }) => void;
+  onOpenActions: (category: {
+    id: number;
+    name: string;
+    color: string;
+  }) => void;
 };
 
 /** One folder tile: tap = open; the ⋮ button or a long press = rename / delete. */
 function FolderCard({ folder, onOpen, onOpenActions }: FolderCardProps) {
   const { colors, shape, stateLayer } = useTheme();
-  const { categoryId, name, count } = folder;
+  const { categoryId, name, count, color } = folder;
 
   // Uncategorized can't be renamed or deleted.
   const openActions =
     categoryId === null
       ? undefined
-      : () => onOpenActions({ id: categoryId, name });
+      : () => onOpenActions({ id: categoryId, name, color });
 
   return (
     <Pressable
@@ -44,10 +48,7 @@ function FolderCard({ folder, onOpen, onOpenActions }: FolderCardProps) {
               style={[
                 styles.badge,
                 {
-                  backgroundColor:
-                    categoryId === null
-                      ? colors.surfaceContainerHighest
-                      : colors.primaryContainer,
+                  backgroundColor: colors.surfaceContainerHighest,
                   borderRadius: shape.cornerMedium,
                 },
               ]}
@@ -55,11 +56,7 @@ function FolderCard({ folder, onOpen, onOpenActions }: FolderCardProps) {
               <Icon
                 source={categoryId === null ? "folder-outline" : "folder"}
                 size={24}
-                color={
-                  categoryId === null
-                    ? colors.onSurfaceVariant
-                    : colors.onPrimaryContainer
-                }
+                color={folder.color}
               />
             </View>
 

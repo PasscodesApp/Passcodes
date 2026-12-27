@@ -26,7 +26,7 @@ type BackupPasswordDialogProps = BackupPasswordMode & {
 /**
  * Password dialog for the encrypted backup.
  *
- * Uses React Native's `Modal` (like `CategoryNameDialog`). The PARENT closes
+ * Uses React Native's `Modal` (like `CategoryDialog`). The PARENT closes
  * it after `onSubmit`. The typed value only lives in this component's state
  * and is handed to the parent once; nothing is logged or stored.
  */
@@ -98,7 +98,9 @@ export default function BackupPasswordDialog(props: BackupPasswordDialogProps) {
             }}
           >
             <Text variant="titleLarge">
-              {creating ? "Lock backup with a password" : "Enter backup password"}
+              {creating
+                ? "Lock backup with a password"
+                : "Enter backup password"}
             </Text>
 
             {creating ? (

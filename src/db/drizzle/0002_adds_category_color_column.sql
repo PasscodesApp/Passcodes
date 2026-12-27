@@ -1,0 +1,1 @@
+ALTER TABLE `categories` ADD `color` text DEFAULT '#E5A9A9' NOT NULL;

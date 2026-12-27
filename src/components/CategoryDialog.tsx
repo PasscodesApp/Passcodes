@@ -13,38 +13,42 @@ import {
   View,
 } from "react-native";
 import { Button, useTheme } from "react-native-paper";
+import ColorPicker from "react-native-wheel-color-picker";
 
-type CategoryNameDialogProps = {
+type CategoryDialogProps = {
   title: string;
   confirmLabel: string;
   initialName?: string;
+  initialColor?: string;
   /**
    * Called with the typed name. Throw to keep the dialog open, a
    * `CategoryValidationError` message is shown under the field.
    * The PARENT closes the dialog after a successful submit.
    */
-  onSubmit: (name: string) => Promise<void>;
+  onSubmit: (name: string, color: string) => Promise<void>;
   onCancel: () => void;
 };
 
 /**
- * Name dialog shared by "Create Category" (password form + manage screen)
- * and "Rename Category".
+ * Category dialog shared by "Create Category" (password form + manage screen)
+ * and "Edit Category".
  *
  * Uses React Native's `Modal` (not Paper's Portal based Dialog) so it also
  * works on top of the native formSheet of the Add Password screen.
  */
-export default function CategoryNameDialog({
+export default function CategoryDialog({
   title,
   confirmLabel,
   initialName = "",
+  initialColor = "",
   onSubmit,
   onCancel,
-}: CategoryNameDialogProps) {
+}: CategoryDialogProps) {
   const theme = useTheme();
 
   const [name, setName] = useState(initialName);
-  const [error, setError] = useState("");
+  const [color, setColor] = useState(initialColor);
+  const [nameError, setNameError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit() {
@@ -53,16 +57,16 @@ export default function CategoryNameDialog({
     }
 
     setIsSubmitting(true);
-    setError("");
+    setNameError("");
 
     try {
-      await onSubmit(name);
+      await onSubmit(name, color);
     } catch (err) {
       if (err instanceof CategoryValidationError) {
-        setError(err.message);
+        setNameError(err.message);
       } else {
         console.error("Category dialog failed:", err);
-        setError("Something went wrong, please try again!!");
+        setNameError("Something went wrong, please try again!!"); // NOTE: this doesn't belong here, but we didn't found other fesiable ways.
       }
 
       setIsSubmitting(false);
@@ -107,20 +111,37 @@ export default function CategoryNameDialog({
               value={name}
               onChangeText={(text) => {
                 setName(text);
-                setError("");
+                setNameError("");
               }}
               placeholder="Work, School, Games..."
               placeholderTextColor={"#9e9e9e"}
               maxLength={CATEGORY_NAME_MAX_LENGTH}
               autoFocus
-              error={!!error}
-              supportingText={error || undefined}
-              onSubmitEditing={handleSubmit}
+              error={!!nameError}
+              supportingText={nameError}
             />
+
+            <View
+              style={{
+                height: 250,
+                marginBottom: 40,
+              }}
+            >
+              <ColorPicker
+                color={color}
+                onColorChange={(newColor) => setColor(newColor)}
+                thumbSize={20}
+                sliderSize={20}
+                noSnap={true}
+                row={false}
+                swatches={true}
+                swatchesLast={true}
+              />
+            </View>
 
             <View style={{ flexDirection: "row-reverse", gap: 4 }}>
               <Button
-                mode="contained"
+                mode="text"
                 onPress={handleSubmit}
                 loading={isSubmitting}
                 disabled={isSubmitting}
@@ -128,7 +149,7 @@ export default function CategoryNameDialog({
                 {confirmLabel}
               </Button>
 
-              <Button onPress={onCancel} disabled={isSubmitting}>
+              <Button mode="text" onPress={onCancel} disabled={isSubmitting}>
                 Cancel
               </Button>
             </View>

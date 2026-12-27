@@ -11,6 +11,7 @@ export const CATEGORY_NAME_MAX_LENGTH = 40;
  * Change it here and it changes everywhere.
  */
 export const UNCATEGORIZED_LABEL = "Uncategorized";
+export const UNCATEGORIZED_COLOR = "#3685B5";
 
 /**
  * Thrown for invalid user input (empty / too long / duplicate name).
@@ -57,28 +58,30 @@ export class CategoryRepository {
     return category;
   }
 
-  async create(name: string) {
+  async create(name: string, color: string) {
     const cleanName = this.validateName(name);
     await this.assertNameAvailable(cleanName);
 
     const [created] = await this.db
       .insert(categories)
-      .values({ name: cleanName })
+      .values({ name: cleanName, color })
       .returning();
 
     return created!;
   }
 
   /**
-   * Renames category.
+   * Updates category.
+   *
+   * updates name & color for category with id.
    */
-  async rename(id: number, name: string) {
+  async update(id: number, name: string, color: string) {
     const cleanName = this.validateName(name);
     await this.assertNameAvailable(cleanName, id);
 
     const [updated] = await this.db
       .update(categories)
-      .set({ name: cleanName })
+      .set({ name: cleanName, color })
       .where(eq(categories.id, id))
       .returning();
 
