@@ -71,13 +71,14 @@ function CategorySection({
             {name}
           </Typography>
 
-          <Typography variant="labelMedium" color="onSurfaceVariant">
+          <Typography variant="labelMedium" color={color}>
             {count}
           </Typography>
         </Pressable>
 
         {categoryId !== null && (
           <IconButton
+            iconColor={color}
             variant="standard"
             icon="dots-vertical"
             accessibilityLabel={`Actions for ${name}`}
