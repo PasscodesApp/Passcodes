@@ -15,13 +15,19 @@
  *
  * Never log the password, a username, a password value or a note here.
  */
-import { deriveKey } from "@/features/crypto";
-import { setEncryptionState } from "@/features/settings-store";
+import { deriveKey, DecryptionError } from "@/features/crypto";
+import { getEncryptionChecksum, getEncryptionDescriptor, setEncryptionState } from "@/features/settings-store";
 import type { PasswordRepository } from "@/repositories/PasswordRepository";
 
 import PasscodesNativeCryptoModule from "../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
 import { VAULT_CHECKSUM_TEXT } from "./constants";
 import { vaultSession } from "./sessionController";
+import {
+  disableBiometricAutofillUnlock,
+  enableBiometricAutofillUnlock,
+  isBiometricAutofillUnlockEnabled,
+  VaultNotSetUpError,
+} from "./vault";
 
 type ReencryptableRepository = Pick<PasswordRepository, "reencryptAll">;
 
@@ -84,4 +90,94 @@ async function enableEncryption(
   PasscodesNativeCryptoModule.cacheVaultKey(key.exportKeyBase64());
   key.destroy();
   vaultSession.setUnlocked(true);
+}
+
+/**
+ * Changes the master password: verifies `oldPassword` against the stored
+ * checksum (same check `unlockVault` does), derives a brand-new key (new
+ * salt, new descriptor) from `newPassword`, and re-encrypts every row from
+ * the old key to the new one in **one** database transaction -- same
+ * all-or-nothing guarantee as {@link enableEncryption}. Only once that has
+ * actually succeeded does it persist the new descriptor/checksum and
+ * re-cache the new key natively; a wrong `oldPassword` or a mid-transaction
+ * error leaves everything exactly as it was.
+ *
+ * If "Unlock with biometrics" (Android Autofill) was already set up, its
+ * wrapped key is re-wrapped under the new one too (see `storeVaultKey`'s
+ * doc comment: calling it again simply replaces what was there) -- the old
+ * wrapped key is for the old key's raw bytes and would otherwise silently
+ * stop working. That re-wrap needs a fresh biometric prompt; if it's
+ * cancelled or fails, the stale wrapped key is revoked instead of left
+ * around half-valid, and the returned `biometricRewrapFailed` flag tells
+ * the caller to say so and point the user back to this screen's own
+ * "Unlock with biometrics" toggle.
+ *
+ * Throws `DecryptionError` for a wrong `oldPassword`; `VaultNotSetUpError`
+ * if encryption was never turned on (shouldn't happen -- there'd be no
+ * master password to change yet).
+ */
+export async function changeMasterPassword(
+  oldPassword: string,
+  newPassword: string,
+  repository: ReencryptableRepository,
+): Promise<{ biometricRewrapFailed: boolean }> {
+  const descriptor = getEncryptionDescriptor();
+  const checksum = getEncryptionChecksum();
+  if (descriptor === null || checksum === null) {
+    throw new VaultNotSetUpError();
+  }
+
+  const oldKey = await deriveKey(oldPassword, { descriptor });
+
+  let known: string;
+  try {
+    known = oldKey.decrypt(checksum);
+  } catch (error) {
+    oldKey.destroy();
+    throw error; // DecryptionError for a wrong old password; anything else is unexpected and propagates too.
+  }
+
+  if (known !== VAULT_CHECKSUM_TEXT) {
+    oldKey.destroy();
+    throw new DecryptionError();
+  }
+
+  const newKey = await deriveKey(newPassword);
+
+  try {
+    await repository.reencryptAll((row) => ({
+      username: newKey.encrypt(oldKey.decrypt(row.username)),
+      password: newKey.encrypt(oldKey.decrypt(row.password)),
+      notes: row.notes === null ? null : newKey.encrypt(oldKey.decrypt(row.notes)),
+    }));
+  } catch (error) {
+    oldKey.destroy();
+    newKey.destroy();
+    throw error;
+  }
+
+  oldKey.destroy();
+
+  // Only now, with every row actually re-encrypted under the new key.
+  setEncryptionState({
+    enabled: true,
+    descriptor: newKey.descriptor,
+    checksum: newKey.encrypt(VAULT_CHECKSUM_TEXT),
+  });
+  PasscodesNativeCryptoModule.setEncryptionEnabled(true, newKey.descriptor);
+  PasscodesNativeCryptoModule.cacheVaultKey(newKey.exportKeyBase64());
+  newKey.destroy();
+  vaultSession.setUnlocked(true);
+
+  let biometricRewrapFailed = false;
+  if (isBiometricAutofillUnlockEnabled()) {
+    try {
+      await enableBiometricAutofillUnlock();
+    } catch {
+      disableBiometricAutofillUnlock();
+      biometricRewrapFailed = true;
+    }
+  }
+
+  return { biometricRewrapFailed };
 }

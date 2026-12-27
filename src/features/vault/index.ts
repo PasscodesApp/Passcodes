@@ -15,6 +15,7 @@ export {
 export { MIN_MASTER_PASSWORD_LENGTH } from "./constants";
 export {
   applyEncryptionSettings,
+  changeMasterPassword,
   type ApplyEncryptionSettingsOptions,
 } from "./migration";
 export { useVaultSession } from "./useVaultSession";

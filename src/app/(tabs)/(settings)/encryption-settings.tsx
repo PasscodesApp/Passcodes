@@ -10,28 +10,43 @@
  * Never log the master password, or anything it decrypts.
  */
 import Screen from "@/components/Screen";
+import SecureTextField from "@/components/SecureTextField";
 import Text from "@/components/Text";
+import { usePasswordRepository } from "@/contexts/RepositoryContext";
+import { DecryptionError } from "@/features/crypto";
 import { useIsEncryptionEnabled } from "@/features/settings-store";
+import { useToast } from "@/features/toast";
 import {
+  changeMasterPassword,
   cleanUpBiometricUnlockIfUnavailable,
   disableBiometricAutofillUnlock,
   enableBiometricAutofillUnlock,
   isBiometricAutofillUnlockEnabled,
   isBiometricHardwareAvailable,
+  MIN_MASTER_PASSWORD_LENGTH,
 } from "@/features/vault";
 import FontAwesome6 from "@react-native-vector-icons/fontawesome6";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
-import { Card, SegmentedButtons, Switch, useTheme } from "react-native-paper";
+import { Button, Card, SegmentedButtons, Switch, useTheme } from "react-native-paper";
 
 import PasscodesNativeCryptoModule from "../../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
 
 /** Must match `VaultKeyManager.ALLOWED_CACHE_TTL_MINUTES` (Kotlin) exactly. */
 const CACHE_TTL_OPTIONS = [2, 5, 10, 15] as const;
 
+function describeChangeError(error: unknown): string {
+  if (error instanceof DecryptionError) {
+    return "That's not your current master password.";
+  }
+  return "Something went wrong. Your data wasn't changed.";
+}
+
 export default function EncryptionSettingsScreen() {
   const theme = useTheme();
+  const passwordRepository = usePasswordRepository();
+  const { showToast } = useToast();
 
   // Always true in practice once onboarding has run (see
   // features/onboarding/registry.ts) -- read reactively anyway, since this
@@ -119,6 +134,73 @@ export default function EncryptionSettingsScreen() {
     setCacheTtlRefreshKey((key) => key + 1);
   }
 
+  // Change-master-password form. Kept collapsed until opened so the screen
+  // doesn't default to three password fields front and center.
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newPasswordConfirmation, setNewPasswordConfirmation] = useState("");
+  const [changeError, setChangeError] = useState("");
+  const [changeBusy, setChangeBusy] = useState(false);
+
+  const canSubmitChange =
+    currentPassword.length > 0 &&
+    newPassword.length > 0 &&
+    newPasswordConfirmation.length > 0;
+
+  function resetChangePasswordForm() {
+    setChangingPassword(false);
+    setCurrentPassword("");
+    setNewPassword("");
+    setNewPasswordConfirmation("");
+    setChangeError("");
+  }
+
+  async function handleChangePassword() {
+    if (changeBusy || !canSubmitChange) return;
+
+    if (newPassword.length < MIN_MASTER_PASSWORD_LENGTH) {
+      setChangeError(
+        `Use at least ${MIN_MASTER_PASSWORD_LENGTH} characters for the new password.`,
+      );
+      return;
+    }
+    if (newPassword !== newPasswordConfirmation) {
+      setChangeError("The two new passwords don't match.");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setChangeError("That's already your current master password.");
+      return;
+    }
+
+    setChangeBusy(true);
+    setChangeError("");
+
+    try {
+      const { biometricRewrapFailed } = await changeMasterPassword(
+        currentPassword,
+        newPassword,
+        passwordRepository,
+      );
+      resetChangePasswordForm();
+      setBiometricAutofillRefreshKey((key) => key + 1);
+      if (biometricRewrapFailed) {
+        showToast(
+          "Master password changed. \u201cUnlock with biometrics\u201d was turned off -- turn it back on below.",
+          "error",
+          { duration: 5000 },
+        );
+      } else {
+        showToast("Master password changed.");
+      }
+    } catch (e: unknown) {
+      setChangeError(describeChangeError(e));
+    } finally {
+      setChangeBusy(false);
+    }
+  }
+
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
@@ -144,6 +226,77 @@ export default function EncryptionSettingsScreen() {
             </Text>
           </Card.Content>
         </Card>
+
+        {enabled ? (
+          <Card>
+            <Card.Content style={{ gap: 12 }}>
+              <View style={{ gap: 4 }}>
+                <Text variant="titleMedium">Master password</Text>
+                <Text
+                  variant="bodySmall"
+                  style={{ color: theme.colors.onSurfaceVariant }}
+                >
+                  Changing it re-encrypts every password with the new one --
+                  there&apos;s no recovery if you forget it.
+                </Text>
+              </View>
+
+              {changingPassword ? (
+                <View style={{ gap: 12 }}>
+                  <SecureTextField
+                    label="Current master password"
+                    value={currentPassword}
+                    onChangeText={(text) => {
+                      setCurrentPassword(text);
+                      setChangeError("");
+                    }}
+                    autoFocus
+                    screenCaptureKey="encryption-settings-current-password"
+                  />
+                  <SecureTextField
+                    label="New master password"
+                    value={newPassword}
+                    onChangeText={(text) => {
+                      setNewPassword(text);
+                      setChangeError("");
+                    }}
+                    screenCaptureKey="encryption-settings-new-password"
+                  />
+                  <SecureTextField
+                    label="Confirm new master password"
+                    value={newPasswordConfirmation}
+                    onChangeText={(text) => {
+                      setNewPasswordConfirmation(text);
+                      setChangeError("");
+                    }}
+                    error={!!changeError}
+                    {...(changeError ? { supportingText: changeError } : {})}
+                    onSubmitEditing={handleChangePassword}
+                    screenCaptureKey="encryption-settings-new-password-confirm"
+                  />
+
+                  <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
+                    <Button onPress={resetChangePasswordForm} disabled={changeBusy}>
+                      Cancel
+                    </Button>
+                    <Button
+                      mode="contained"
+                      onPress={handleChangePassword}
+                      loading={changeBusy}
+                      disabled={changeBusy || !canSubmitChange}
+                    >
+                      Change password
+                    </Button>
+                  </View>
+                </View>
+              ) : (
+                <Button mode="outlined" onPress={() => setChangingPassword(true)}>
+                  Change master password
+                </Button>
+              )}
+            </Card.Content>
+          </Card>
+        ) : null}
 
         {enabled && Platform.OS === "android" ? (
           <Card>
