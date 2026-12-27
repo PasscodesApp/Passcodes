@@ -45,10 +45,9 @@ export class VaultLockedError extends Error {
  * built straight from those raw bytes (no Argon2id cost); callers must
  * `destroy()` it once done, same as any other `DerivedKey`.
  *
- * Exported (not just used internally) for the one other place in this
- * feature that needs a real `DerivedKey` to do its own bulk
- * encrypt/decrypt loop: `migration.ts`'s `disableEncryption`, which
- * decrypts every row back to plain text.
+ * Exported (not just used internally) so other code in this feature that
+ * needs a real `DerivedKey` -- e.g. to re-encrypt existing rows under a
+ * new key -- can get one without re-deriving it from the master password.
  */
 export function currentVaultKeyOrThrow() {
   const rawBase64 = PasscodesNativeCryptoModule.getCachedVaultKey();
