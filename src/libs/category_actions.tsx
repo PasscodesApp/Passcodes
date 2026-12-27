@@ -27,7 +27,7 @@ export type CategoryRef = { id: number; name: string; color: string };
 
 type DialogState =
   | { mode: "create" }
-  | { mode: "rename"; category: CategoryRef }
+  | { mode: "edit"; category: CategoryRef }
   | null;
 
 function passwordsLabel(count: number) {
@@ -35,7 +35,7 @@ function passwordsLabel(count: number) {
 }
 
 /**
- * Create / rename / delete flows for categories, shared by both layouts.
+ * Create / edit / delete flows for categories, shared by both layouts.
  *
  * Returns stable callbacks plus `dialogElement`, which the screen renders
  * once (it is `null` unless a name dialog is open).
@@ -149,14 +149,14 @@ export function useCategoryActions(noun: CategoryNoun) {
 
   const openCreate = useCallback(() => setDialog({ mode: "create" }), []);
 
-  /** Rename / Delete menu for one category. */
+  /** Edit / Delete menu for one category. */
   const openActions = useCallback(
     (category: CategoryRef, onDeleted?: () => void) => {
       Alert.alert(category.name, undefined, [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Rename",
-          onPress: () => setDialog({ mode: "rename", category }),
+          text: "Edit",
+          onPress: () => setDialog({ mode: "edit", category }),
         },
         {
           text: "Delete",
@@ -181,16 +181,16 @@ export function useCategoryActions(noun: CategoryNoun) {
         }}
         onCancel={() => setDialog(null)}
       />
-    ) : dialog?.mode === "rename" ? (
+    ) : dialog?.mode === "edit" ? (
       <CategoryNameDialog
-        title={`Rename ${Noun}`}
-        confirmLabel="Rename"
+        title={`Edit ${Noun}`}
+        confirmLabel="Edit"
         initialName={dialog.category.name}
-        initialColor={dialog.category.color} // TODO: need old color.
+        initialColor={dialog.category.color}
         onSubmit={async (name, color) => {
-          await categoryRepository.rename(dialog.category.id, name, color);
+          await categoryRepository.update(dialog.category.id, name, color);
           setDialog(null);
-          showToast(`${Noun} renamed`);
+          showToast(`${Noun} edited`);
         }}
         onCancel={() => setDialog(null)}
       />

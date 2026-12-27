@@ -71,10 +71,11 @@ export class CategoryRepository {
   }
 
   /**
-   * Renames category.
+   * Updates category.
+   *
+   * updates name & color for category with id.
    */
-  // TODO: function is rename but, also updates color.
-  async rename(id: number, name: string, color: string) {
+  async update(id: number, name: string, color: string) {
     const cleanName = this.validateName(name);
     await this.assertNameAvailable(cleanName, id);
 
