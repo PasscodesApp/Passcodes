@@ -56,27 +56,11 @@ const PasscodesNativeCryptoWeb: PasscodesNativeCryptoModuleInterface = {
     // No native Autofill path outside Android; no-op.
   },
 
-  async decrypt(): Promise<string> {
-    warnAndThrow();
-  },
-
-  async encrypt(): Promise<string> {
-    warnAndThrow();
-  },
-
   async storeVaultKey(): Promise<void> {
     warnAndThrow();
   },
 
   async unlockVaultKey(): Promise<UnlockedVaultKey> {
-    warnAndThrow();
-  },
-
-  async decryptWithStoredKey(): Promise<string> {
-    warnAndThrow();
-  },
-
-  async encryptWithStoredKey(): Promise<string> {
     warnAndThrow();
   },
 };

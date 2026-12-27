@@ -58,10 +58,7 @@ src/
 ```
 
 Plus `plugins/withLibsodiumPackaging/` at the repo root (an Expo config
-plugin, wired into `app.config.ts`) -- see "Packaging" below. Plus
-`src/app/(tabs)/(settings)/native-crypto-test.tsx` at the repo root -- a
-`__DEV__`-only Settings screen exercising this module end to end (see
-"Trying it from RN" below).
+plugin, wired into `app.config.ts`) -- see "Packaging" below.
 
 ## The JS bridge
 
@@ -69,18 +66,15 @@ plugin, wired into `app.config.ts`) -- see "Packaging" below. Plus
 `modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule`) exposes:
 
 - `isAvailable()`, `isVaultKeyStored()`, `revokeVaultKey()` -- status/control.
-- `decrypt(payloadBase64, vaultKeyBase64)` / `encrypt(plaintextUtf8,
-  vaultKeyBase64, descriptorBase64)` -- pure test entry points, no
-  Keystore/biometrics: round-trip against `features/crypto`'s
-  `encrypt()`/`open()` given the raw key (+ descriptor, for encrypt).
-  This is what proves Kotlin/TS interop.
-- `storeVaultKey(vaultKeyBase64, descriptorBase64)` / `unlockVaultKey()` /
-  `decryptWithStoredKey(payloadBase64)` / `encryptWithStoredKey(plaintextUtf8)`
-  -- the Keystore + biometric path (`VaultKeyManager`). Each shows a
+- `storeVaultKey(vaultKeyBase64, descriptorBase64)` / `unlockVaultKey()` --
+  the Keystore + biometric path (`VaultKeyManager`). Each shows a
   biometric prompt (BIOMETRIC_STRONG only, no device-credential fallback
   -- see VaultKeyManager.kt's doc comment for why). `storeVaultKey`
   overwrites whatever was stored before, if anything -- there's no
-  separate "update" call.
+  separate "update" call. `features/vault` calls `storeVaultKey` when the
+  user opts in to biometric Autofill unlock, and `useVaultSession.ts` calls
+  `unlockVaultKey` to re-warm the shared vault-key cache from a biometric
+  tap without the master password.
 - `setEncryptionEnabled(enabled, descriptorBase64)` -- mirrors the RN
   vault's own on/off state into native `SharedPreferences`
   (`VaultKeyManager.isEncryptionEnabled`), independent of whether a wrapped
@@ -96,43 +90,21 @@ plugin, wired into `app.config.ts`) -- see "Packaging" below. Plus
   right after the JS session gets/loses its key, so the native cache never
   outlives the JS session.
 
-**Getting the raw key bytes to hand to `storeVaultKey`/`decrypt`/`encrypt`:**
-`features/crypto`'s `DerivedKey` (from `deriveKey()`) deliberately never
-exposed its raw key before this module existed -- `DerivedKey.exportKeyBase64()`
-is for exactly this one purpose, and `DerivedKey.descriptor` (already
-public) is the matching non-secret descriptor. Treat the exported key
-like the master password itself (never log it, never store it anywhere
-except by immediately handing it to `storeVaultKey`).
+**Getting the raw key bytes to hand to `storeVaultKey`:** `features/crypto`'s
+`DerivedKey` (from `deriveKey()`) deliberately never exposed its raw key
+before this module existed -- `DerivedKey.exportKeyBase64()` is for
+exactly this one purpose, and `DerivedKey.descriptor` (already public) is
+the matching non-secret descriptor. Treat the exported key like the
+master password itself (never log it, never store it anywhere except by
+immediately handing it to `storeVaultKey`).
 
-This bridge is for RN-side setup (store/revoke the wrapped key when the
-user turns biometric Autofill unlock on/off) and for testing -- it is
-**not** the production Autofill/Autosave path, which calls
-`VaultKeyManager`/`VaultCipher` directly from Kotlin, never crossing the
-JS bridge (per the primary goal: encrypt/decrypt independent of the JS
-runtime).
-
-## Trying it from RN
-
-A `__DEV__`-only Settings screen,
-`src/app/(tabs)/(settings)/native-crypto-test.tsx` ("Native crypto test"),
-runs three checks on a real device:
-
-1. **Cross-platform vector test** -- re-derives `features/crypto/vectors.ts`'s
-   fixed key with the public `deriveKey()`/`readDescriptor()` API, exports
-   it, and asks the native module to decrypt the vector's payload. No
-   biometrics involved; this is the most direct TS/Kotlin interop proof.
-2. **Keystore + biometric round trip** -- encrypts a note (TypeScript
-   side) with a password you type in, stores the derived key + descriptor
-   (`storeVaultKey`, biometric prompt), then unwraps it and decrypts the
-   note again through the native module (`decryptWithStoredKey`, another
-   biometric prompt) -- end-to-end proof that wrap -> persist -> unwrap
-   -> decrypt works on a real device.
-3. **Autosave round trip** -- using the same stored key from check 2,
-   encrypts a brand-new note entirely natively (`encryptWithStoredKey`,
-   biometric prompt), then decrypts that output the same way
-   (`decryptWithStoredKey`, another prompt) -- proves the native encrypt
-   path works on a real device without ever comparing against a
-   TypeScript-produced payload.
+This bridge is for RN-side setup only -- store/revoke the wrapped key when
+the user turns biometric Autofill unlock on/off, and re-warm the shared
+vault-key cache from a biometric tap (`unlockVaultKey`, via
+`useVaultSession.ts`). It is **not** the production Autofill/Autosave
+path, which calls `VaultKeyManager`/`VaultCipher` directly from Kotlin,
+never crossing the JS bridge (per the primary goal: encrypt/decrypt
+independent of the JS runtime).
 
 ## The reference: TypeScript is the source of truth
 
@@ -146,11 +118,10 @@ in sync with, these files by hand (no codegen):
   `seal()`/`open()` logic (header-prefix construction/verification, empty
   AEAD associated data)
 - `src/features/crypto/vectors.ts` -- `VECTOR`, the known-answer payload
-  used by `VaultCipherVectorTest` and the "Cross-platform vector test" in
-  `native-crypto-test.tsx`
+  used by `VaultCipherVectorTest`
 - `src/features/crypto/derivedKey.ts` -- `DerivedKey.exportKeyBase64()`,
   the one sanctioned way to get the raw vault key out of the TS side and
-  into `storeVaultKey`/`decrypt`
+  into `storeVaultKey`
 
 If any of those change (a new `FORMAT_VERSION`, a different KDF, etc.),
 this module needs the matching change, and this README needs updating.
