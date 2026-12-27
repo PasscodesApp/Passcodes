@@ -48,7 +48,7 @@ export default function CategoryNameDialog({
 
   const [name, setName] = useState(initialName);
   const [color, setColor] = useState(initialColor);
-  const [error, setError] = useState(""); // TODO: make specfic error.
+  const [nameError, setNameError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit() {
@@ -57,16 +57,16 @@ export default function CategoryNameDialog({
     }
 
     setIsSubmitting(true);
-    setError("");
+    setNameError("");
 
     try {
       await onSubmit(name, color);
     } catch (err) {
       if (err instanceof CategoryValidationError) {
-        setError(err.message);
+        setNameError(err.message);
       } else {
         console.error("Category dialog failed:", err);
-        setError("Something went wrong, please try again!!");
+        setNameError("Something went wrong, please try again!!"); // NOTE: this doesn't belong here, but we didn't found other fesiable ways.
       }
 
       setIsSubmitting(false);
@@ -111,14 +111,14 @@ export default function CategoryNameDialog({
               value={name}
               onChangeText={(text) => {
                 setName(text);
-                setError("");
+                setNameError("");
               }}
               placeholder="Work, School, Games..."
               placeholderTextColor={"#9e9e9e"}
               maxLength={CATEGORY_NAME_MAX_LENGTH}
               autoFocus
-              error={!!error}
-              supportingText={error}
+              error={!!nameError}
+              supportingText={nameError}
             />
 
             <View
