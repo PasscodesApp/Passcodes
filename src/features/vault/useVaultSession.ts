@@ -75,9 +75,7 @@ export function useVaultSession() {
 
   // Biometric unlock reuses the exact same Keystore-wrapped key Autofill
   // already uses (storeVaultKey(), the "Unlock with biometrics" toggle in
-  // Encryption settings) -- a separate, Keystore-bound mechanism
-  // from `features/biometrics`'s app-level lock screen (PIN/pattern/
-  // password/biometric, no key material involved). If a key is stored,
+  // Encryption settings). If a key is stored,
   // biometric hardware was available and enrolled at opt-in time; if it
   // later regresses by being *replaced* (a new fingerprint enrolled, the
   // screen lock cleared), the Keystore key itself is invalidated and the

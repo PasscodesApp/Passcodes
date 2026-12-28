@@ -6,11 +6,10 @@
  * lines, not a copy of this boilerplate.
  *
  * Mirrors the shape every existing persisted setting already uses by hand
- * (`libs/home_layout.ts`, `features/favicons/setting.ts`,
- * `features/biometrics/flag.ts`) -- this module doesn't replace those
- * (not asked for, and rewriting working settings is an unrelated
- * refactor), it just gives new settings the same shape without
- * re-deriving it each time.
+ * (`libs/home_layout.ts`, `features/favicons/setting.ts`) -- this module
+ * doesn't replace those (not asked for, and rewriting working settings is
+ * an unrelated refactor), it just gives new settings the same shape
+ * without re-deriving it each time.
  *
  * No React Native / Expo import here except the `Storage` type itself,
  * which the caller provides (see `storage.ts`) -- keeps this testable

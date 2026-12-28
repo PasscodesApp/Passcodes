@@ -1,10 +1,5 @@
 import Config from "@/config";
 import { exportDatabase } from "@/db/exportDatabase";
-import {
-  confirmIdentity,
-  describeAuthFailure,
-  isAuthenticated,
-} from "@/features/biometrics";
 import { useCallback, useState } from "react";
 import {
   Linking,
@@ -105,21 +100,6 @@ export default function DatabaseRecoveryScreen({
     setExportState({ phase: "working" });
 
     try {
-      // The app lock must not be bypassable through this screen.
-      const outcome = await confirmIdentity(
-        "Confirm it's you to export your Passcodes data",
-      );
-
-      if (!isAuthenticated(outcome)) {
-        const message = describeAuthFailure(outcome);
-
-        setExportState(
-          message ? { phase: "error", message } : { phase: "idle" },
-        );
-
-        return;
-      }
-
       const result = await exportDatabase(databaseName);
 
       if (result.status === "cancelled") {

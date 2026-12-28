@@ -1,8 +1,7 @@
 /**
  * The vault session: tracks whether the vault is unlocked right now, and
- * nothing else. Pure state machine, no React/RN import (same split as
- * `features/biometrics/lockController.ts`) -- `vault.ts` is the runtime
- * glue, `useVaultSession.ts` the hook.
+ * nothing else. Pure state machine, no React/RN import -- `vault.ts` is
+ * the runtime glue, `useVaultSession.ts` the hook.
  *
  * This does NOT hold the actual vault key -- that lives only in
  * `modules/passcodes-native-crypto`'s shared, TTL-bound native cache

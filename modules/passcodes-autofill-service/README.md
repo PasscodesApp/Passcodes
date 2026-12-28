@@ -64,7 +64,7 @@ await Module.setFillMode("smart");
 const info = await Module.getAutofillInformation();   // e.g. to show a "configured" badge
 await Module.clearAutofillInformation();
 ```
-Settings live in one DataStore file (`passcodes_autofill_settings`) shared by the service, the settings screen and the bridge, so all three always agree. There's no `isDeviceSecure()` here any more — if your own screens need that, check with `expo-local-authentication` instead of duplicating it.
+Settings live in one DataStore file (`passcodes_autofill_settings`) shared by the service, the settings screen and the bridge, so all three always agree. There's no `isDeviceSecure()` here any more — `expo-local-authentication` isn't a dependency of this app at all (the app has no screen-lock/device-credential check of its own; the master password is the only lock, and the vault's own biometric unlock is native `androidx.biometric.BiometricPrompt` + Keystore, not this package).
 
 ## Code layout
 
@@ -165,7 +165,7 @@ No automated tests, by design (see "Quirks and limitations") — these are about
 - Added personal-details autofill (name, phone, email, birth date, address) behind the same screen-lock and authentication gates as saved logins.
 - Service-side read/write paths use coroutines (`lifecycleScope` in Activities, a service-owned scope in the service); the JS bridge (`PasscodesAutofillServiceModule`) uses `AsyncFunction` + `runBlocking(Dispatchers.IO)`, by project choice.
 - Robustness: empty `FillResponse` no longer throws; unexpected exceptions in a request are caught instead of crashing the app process.
-- Personal details are entered entirely on a native screen (`AutofillPersonalDetailsActivity`, opened from Autofill settings) — there's no React Native entry point or bridge setter for them, and `isDeviceSecure()` was removed from the bridge (use `expo-local-authentication` from RN if you need that check).
+- Personal details are entered entirely on a native screen (`AutofillPersonalDetailsActivity`, opened from Autofill settings) — there's no React Native entry point or bridge setter for them, and `isDeviceSecure()` was removed from the bridge (the app has since dropped `expo-local-authentication` entirely; it has no screen-lock/device-credential check of its own).
 - No automated tests ship with this module — see "Quirks and limitations".
 - Made encryption-aware (new `vault/AutofillVaultCrypto.kt`, a new dependency on `passcodes-native-crypto`, and a real Keystore-bound unwrap in `AutofillUnlockActivity`), gated behind a new RN-side "Use biometrics to unlock Autofill" opt-in — see "Quirks and limitations" above, `AGENT.md` §7.12, `BUSINESS_RULES.md` BR-AF-10/BR-SEC-17.
 - Personal details are now encrypted too (`AutofillInformationStore.encode/decode`, same `VaultCipher`/`VaultKeyCache` as passwords). The identity-unlock path (`AutofillUnlockActivity.startIdentityUnlock`) now also does a crypto-bound Keystore unwrap when needed; a locked fill offers one generic placeholder per field group (contact/address/birth date) built from the screen's structure rather than decrypting to plan; the native edit screen shows an "open Passcodes first" state instead of a blank form when the cache is cold. See `BUSINESS_RULES.md` BR-PD-03/06/07.
