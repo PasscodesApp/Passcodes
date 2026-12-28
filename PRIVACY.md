@@ -11,15 +11,15 @@
 > the project. If something here is unclear or looks wrong, please tell us (see
 > Contact).
 
-> **Important.** Passcodes is a beta, open-source project. By default, your
-> data is **not encrypted**. An optional encryption setting is available (see
-> Security, below) to encrypt your usernames, passwords and notes with a
-> master password you choose, but it is off by default. Android Autofill can
-> use this encryption too, but only if you separately turn on its own
-> biometric unlock option; your personal Autofill details (name, address, and
-> so on) are a separate, still-unencrypted store. Until encryption covers the
-> whole app, please do not rely on Passcodes as the only place your important
-> passwords are kept.
+> **Important.** Passcodes is a beta, open-source project. Your usernames,
+> passwords and notes are encrypted with a master password you choose,
+> required the first time you open the app (see Security, below); site/app
+> names, web addresses, application IDs and folders are never encrypted, so
+> search keeps working. Android Autofill can use this encryption too, but
+> only if you separately turn on its own "Unlock with biometrics" option;
+> your personal Autofill details (name, address, and so on) are a separate,
+> still-unencrypted store. Until encryption covers the whole app, please do
+> not rely on Passcodes as the only place your important passwords are kept.
 
 ## Our approach
 
@@ -81,18 +81,22 @@ own policies.
 
 ## Security
 
-We take reasonable steps to protect your information, including an optional
-app lock using your device's biometrics or screen lock, protection against
-screenshots in sensitive screens, confirmation before exporting your data,
-turning off device backups of the app's data, and an optional encryption
-setting (Settings -> Encryption) that encrypts your saved usernames,
-passwords and notes with a master password you choose. Site/app names, web
-addresses, application IDs and folders are not encrypted, so search keeps
-working. This setting is off by default. If you turn it on:
+We take reasonable steps to protect your information, including protection
+against screenshots in sensitive screens, turning off device backups of the
+app's data, and field-level encryption (Settings -> Encryption) of your saved
+usernames, passwords and notes with a master password you choose. Site/app
+names, web addresses, application IDs and folders are not encrypted, so
+search keeps working. You choose this master password the first time you
+open the app, before you can use it, and there is no separate app lock or
+screen-lock gate on top of it. The master password is the only lock the app
+has:
 
 - The master password is not stored anywhere, and there is no way for us to
   recover it. If you forget it, the encrypted information cannot be read back
   - not by you, and not by us.
+- Once set, it cannot be turned off from within the app. You can change it
+  at any time (Settings -> Encryption -> Change master password), which asks
+  for your current master password first.
 - You will need to enter the master password again each time you restart the
   app, and again after a short period you choose (2 to 15 minutes) if the app
   sits in the background that long, unless you have turned on the biometric
@@ -107,9 +111,9 @@ working. This setting is off by default. If you turn it on:
   risk showing or storing them incorrectly, and the main app will always ask
   for the master password.
 
-No method of storage is completely secure, and this setting does not protect
-information outside the app (such as your personal Autofill details stored
-today). The security of your information also depends on your device: keep a
+No method of storage is completely secure, and this encryption does not
+protect information outside the app (such as your personal Autofill details
+stored today). The security of your information also depends on your device: keep a
 screen lock enabled, keep your system up to date, and keep control of your
 phone. If you find a security problem, please report it privately as
 described in [`SECURITY.md`](./SECURITY.md).
