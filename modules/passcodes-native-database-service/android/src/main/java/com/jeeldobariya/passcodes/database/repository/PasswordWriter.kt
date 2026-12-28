@@ -55,7 +55,7 @@ internal object PasswordWriter {
                     ${S.UPDATED_AT} = (CAST(strftime('%s', 'now') AS INTEGER))
                 WHERE ${S.ID} = ?
                 """.trimIndent(),
-                arrayOf(password, resolvedUrl, mergedNotes, mergedAppIds, existing.id)
+                arrayOf<Any?>(password, resolvedUrl, mergedNotes, mergedAppIds, existing.id)
             )
             existing.id
         } else {
@@ -122,7 +122,7 @@ internal object PasswordWriter {
                     ${S.UPDATED_AT} = (CAST(strftime('%s', 'now') AS INTEGER))
                 WHERE ${S.ID} = ?
                 """.trimIndent(),
-                arrayOf(username, password, resolvedUrl, notes, mergedAppIds, existingId)
+                arrayOf<Any?>(username, password, resolvedUrl, notes, mergedAppIds, existingId)
             )
             existingId
         } else {
