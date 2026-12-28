@@ -1,6 +1,5 @@
 import Config from "@/config";
 import { RepositoryProvider } from "@/contexts/RepositoryContext";
-import { LockScreen, useAppLock } from "@/features/biometrics";
 import { useOnboardingScreen } from "@/features/onboarding";
 import { ToastProvider } from "@/features/toast";
 import { useVaultSession, VaultUnlockScreen } from "@/features/vault";
@@ -24,10 +23,6 @@ import { runCryptoSelfTest } from "@/features/crypto";
 export default function RootLayout() {
   let systemScheme = useColorScheme();
   let isDarkScheme = systemScheme === "dark";
-
-  // All App Lock behaviour (when to lock, re-locking after the app was in
-  // the background, the unlock prompt) lives in the biometrics feature.
-  const { locked, authenticating, message, unlock } = useAppLock();
 
   useEffect(() => {
     StatusBar.setStyle("auto");
@@ -58,15 +53,7 @@ export default function RootLayout() {
             theme={isDarkScheme ? paperThemes.dark : paperThemes.light}
           >
             <RepositoryProvider dbName={Config.DATABASE_NAME}>
-              {locked ? (
-                <LockScreen
-                  onUnlock={unlock}
-                  busy={authenticating}
-                  message={message}
-                />
-              ) : (
-                <AppContent />
-              )}
+              <AppContent />
             </RepositoryProvider>
           </PaperProvider>
         </NavigationThemeProvider>
@@ -76,9 +63,10 @@ export default function RootLayout() {
 }
 
 function AppContent() {
-  // Mandatory onboarding steps (none registered yet -- see
-  // `features/onboarding`) take priority over everything;
-  // below including the vault unlockscreen, but not the in-app lock.
+  // Mandatory onboarding (the encryption-setup step) takes priority over
+  // everything below, including the vault unlock screen. The master
+  // password -- via the vault unlock screen just below -- is the only lock
+  // the app has; there's no separate app-lock screen anymore.
   const onboardingScreen = useOnboardingScreen();
 
   // The vault key only ever lives in memory for the current process (see

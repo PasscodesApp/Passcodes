@@ -3,15 +3,10 @@ import {
   useCategoryRepository,
   usePasswordRepository,
 } from "@/contexts/RepositoryContext";
-import {
-  confirmIdentity,
-  describeAuthFailure,
-  isAuthenticated,
-} from "@/features/biometrics";
 import { FontAwesome6 } from "@react-native-vector-icons/fontawesome6/static";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { Alert, ScrollView } from "react-native";
+import { ScrollView } from "react-native";
 import { Button, Card, useTheme } from "react-native-paper";
 
 import FormatSelector from "../components/FormatSelector";
@@ -73,21 +68,6 @@ export default function ExportScreenContent() {
     setOutcome(null);
 
     try {
-      const identity = await confirmIdentity(
-        "Authenticate to export your passwords",
-      );
-
-      if (!isAuthenticated(identity)) {
-        // `null` = the user simply cancelled: nothing to tell them.
-        const reason = describeAuthFailure(identity);
-
-        if (reason) {
-          Alert.alert("Authentication Failed", reason);
-        }
-
-        return;
-      }
-
       let encryption: Parameters<typeof exportPasswords>[4];
 
       if (isEncryptedFormat(format)) {

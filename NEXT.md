@@ -38,10 +38,10 @@ Effort: **S** (under a day), **M** (a few days), **L** (a week or more).
 
 | # | What I found | Where |
 |---|---|---|
-| I-12 | **In-app lock defaults to ON, Autofill biometric lock defaults to OFF.** Passwords can be filled into other apps with no prompt unless the user finds the Autofill setting. | `runtime.ts`, `FillMode.kt`/autofill prefs |
-| I-13 | Revealing a password needs no re-authentication (only export, bulk removal and raw DB export do). Copy exists only for generated passwords; saved passwords have no copy action and therefore no clipboard auto-clear to design yet. | `SecureTextField.tsx`, `ScreenContent.tsx` |
+| I-12 | ~~In-app lock defaults to ON, Autofill biometric lock defaults to OFF.~~ **Resolved differently.** The separate in-app lock screen (`features/biometrics`) was removed outright -- the master password, now mandatory from onboarding (BR-SEC-13), is the app's only lock, so there's no longer a toggle that could default either way. Autofill's own "Unlock with biometrics" (BR-SEC-17) is still a separate, off-by-default opt-in. | `features/vault/`, `(settings)/encryption-settings.tsx` |
+| I-13 | Revealing a password needs no re-authentication. Export, bulk removal and raw DB export also no longer require it (the separate step-up identity check was removed along with the in-app lock feature). Copy exists only for generated passwords; saved passwords have no copy action and therefore no clipboard auto-clear to design yet. | `SecureTextField.tsx`, `ScreenContent.tsx` |
 | I-14 | ~~Autofill personal details are unencrypted~~ **Done.** `AutofillInformationStore.encode/decode` now encrypts the whole JSON blob with `VaultCipher`/the shared `VaultKeyCache` the same way passwords are (see item 2 below) -- a no-op when encryption is off. The password database's own field-level encryption (BR-SEC-13..18) is wired into Autofill (BR-SEC-17, BR-AF-10), gated behind a single "Unlock with biometrics" opt-in that also covers the main app's own biometric unlock (BR-SEC-18). | autofill module README, `features/vault/` |
-| I-15 | Auto-lock time is a fixed 2 minutes; not configurable, and no "lock immediately" option. | `lockController.ts` |
+| I-15 | ~~Auto-lock time is a fixed 2 minutes; not configurable, and no "lock immediately" option.~~ **Resolved differently.** `lockController.ts` (the in-app lock's own fixed 2-minute auto-lock) is gone along with the rest of `features/biometrics`. The vault's own shared key-cache TTL (2/5/10/15 min, BR-SEC-17) is already user-configurable from Settings -> Encryption and now the only "how long before I'm asked again" setting in the app. |  |
 | I-16 | The "Open" action navigates to the stored URL through `router.navigate(state.url as Href)` with a cast and no check of the scheme or an empty value. Worth reviewing how non-web or malformed values behave. | `password-details.tsx` |
 | I-17 | Plaintext import data lives in an in-memory session until the review screen is left. Cleared on `beforeRemove`, but there is no clear if the process is backgrounded mid-review. | `importSession.ts` |
 
@@ -68,8 +68,6 @@ Effort: **S** (under a day), **M** (a few days), **L** (a week or more).
 | BR-SEC-* (storage) | Field-level encryption exists but is off by default (BR-SEC-13..17); Autofill and the main app's own biometric unlock are now wired into it (BR-SEC-17, BR-SEC-18, BR-AF-10) behind one shared "Unlock with biometrics" opt-in | Turn encryption on by default once this has had real device testing (maintainer: v4.1.0 beta opt-in, default-on from v5.0.0), and consider defaulting the biometric opt-in on too once a screen lock exists | P0 / L |
 | BR-AF-05 | Autofill biometric lock off by default | Default ON when a screen lock exists (it already skips safely if not), or at least prompt on first enable | P0 / S |
 | BR-RD-01 | Recently deleted never purges | Add a retention policy (for example 30 days, user-configurable, "never" allowed) and tell the user in the UI | P1 / S |
-| BR-SEC-02 | Fixed 2-minute auto-lock | Setting: immediately / 1 / 2 / 5 / 15 min | P1 / S |
-| BR-SEC-04 | Identity check on export, removal, raw DB export | Extend to revealing and copying saved passwords (optionally) | P1 / M |
 | BR-IMP-02 | Duplicates only vs. active rows | Also compare against Recently deleted, or offer "restore instead" | P1 / M |
 | BR-IMP-06 | Category timestamps dropped on import | Preserve them, or document as intended | P2 / S |
 | BR-ENC-02 | Backup password only has a length rule | Add a strength hint; consider a key-file or recovery option | P2 / M |

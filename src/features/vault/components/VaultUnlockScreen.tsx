@@ -17,11 +17,9 @@ interface VaultUnlockScreenProps {
 }
 
 /**
- * Shown instead of the app while encryption is on but the master
- * password hasn't been typed yet this session (see `src/app/_layout.tsx`
- * and `useVaultSession`). Parallel to `features/biometrics`'s
- * `LockScreen`, but for the vault key rather than the device biometric
- * gate -- both can be shown, in either order, if both are on.
+ * Shown instead of the app while the master password hasn't been typed yet
+ * this session (see `src/app/_layout.tsx` and `useVaultSession`) -- the
+ * app's only lock screen; there's no separate app-level lock anymore.
  *
  * The master password field is always available, even when biometrics
  * are offered too: biometrics here are a shortcut around typing the
