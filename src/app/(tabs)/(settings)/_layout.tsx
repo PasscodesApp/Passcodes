@@ -39,11 +39,6 @@ export default function SettingsLayout() {
         name="encryption-settings"
         options={{ title: "Encryption", headerShown: true }}
       />
-
-      <Stack.Screen
-        name="native-crypto-test"
-        options={{ title: "Native crypto test", headerShown: true }}
-      />
     </Stack>
   );
 }

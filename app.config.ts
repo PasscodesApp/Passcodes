@@ -5,7 +5,6 @@ import { ConfigContext, ExpoConfig } from "expo/config";
 import AppConfig from "@/config";
 import buildPropertiesPlugin from "expo-build-properties/plugin";
 import devBuildPlugin from "expo-dev-client/plugin";
-import localAuthenticationPlugin from "expo-local-authentication/plugin";
 import routerPlugin from "expo-router/plugin";
 import expoScreenOrientationPlugin from "expo-screen-orientation/plugin";
 import splashScreenPlugin from "expo-splash-screen/plugin";
@@ -235,10 +234,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         enableShrinkResourcesInReleaseBuilds: true,
         buildArchs: build.androidAbis,
       },
-    }),
-
-    localAuthenticationPlugin({
-      faceIDPermission: "Allow Passcodes to use Face ID.",
     }),
 
     statusBarPlugin({ style: "dark" }),

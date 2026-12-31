@@ -2,7 +2,6 @@ import LinkButton from "@/components/LinkButton";
 import { LinkIconButton } from "@/components/LinkIconButton";
 import Text from "@/components/Text";
 import Config from "@/config";
-import { isAppLockEnabled, toggleAppLock } from "@/features/biometrics";
 import {
   FaviconProviderDialog,
   getFaviconProviderLabel,
@@ -37,9 +36,6 @@ import PasscodesAutofillServiceModule from "../../../../modules/passcodes-autofi
 
 export default function SettingsScreen() {
   const [appState, setAppState] = useState(AppState.currentState);
-
-  const [isAppLockOn, setIsAppLockOn] = useState(isAppLockEnabled());
-  const toggleInAppLockSwitch = () => setIsAppLockOn(toggleAppLock());
 
   const [isScreenshotPreventOn, setIsScreenshotPreventOn] = useState(
     isScreenshotPreventionEnabled(),
@@ -96,31 +92,6 @@ export default function SettingsScreen() {
           Settings
         </Text>
         <Card>
-          <List.Section style={{ margin: 15 }}>
-            <List.Item
-              style={{ paddingRight: 0 }}
-              title="In App Lock"
-              description="Require biometrics to unlock the app"
-              left={(props) => (
-                <FontAwesome6
-                  {...props}
-                  name="fingerprint"
-                  iconStyle="solid"
-                  size={20}
-                />
-              )}
-              right={() => (
-                <Switch
-                  style={{ alignSelf: "flex-end" }}
-                  value={isAppLockOn}
-                  onValueChange={toggleInAppLockSwitch}
-                />
-              )}
-            />
-          </List.Section>
-
-          <Divider />
-
           <List.Section style={{ margin: 15 }}>
             <List.Item
               style={{ paddingRight: 0 }}
@@ -356,33 +327,6 @@ export default function SettingsScreen() {
           </List.Section>
         </Card>
 
-        {/* Cypto Test modules will stay in app, utill we offically have encryption. */}
-
-        <Card>
-          <List.Section style={{ margin: 15 }}>
-            <List.Item
-              title="Native crypto test"
-              description="Dev only: test the Android Keystore/biometric crypto module"
-              left={(props) => (
-                <FontAwesome6
-                  {...props}
-                  name="flask"
-                  iconStyle="solid"
-                  size={20}
-                />
-              )}
-              right={(props) => (
-                <FontAwesome6
-                  {...props}
-                  name="chevron-right"
-                  iconStyle="solid"
-                  size={20}
-                />
-              )}
-              onPress={() => router.navigate("/native-crypto-test")}
-            />
-          </List.Section>
-        </Card>
         <Card>
           <List.Section style={{ margin: 15 }}>
             <List.Item

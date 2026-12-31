@@ -7,13 +7,13 @@ import { usePendingOnboardingStep } from "./usePendingOnboardingStep";
 /**
  * The single thing `src/app/_layout.tsx` needs: render this in place of
  * the rest of the app while it's non-null. Decided to sit **above** the
- * existing app-lock (`useAppLock`/`LockScreen`) and vault-unlock
- * (`useVaultSession`/`VaultUnlockScreen`) gates -- onboarding takes
- * priority over both (see `ONBOARDING_PLAN.md`, edge case 8).
+ * vault-unlock (`useVaultSession`/`VaultUnlockScreen`) gate -- onboarding
+ * takes priority over it (see `ONBOARDING_PLAN.md`, edge case 8). There's
+ * no separate app-lock gate anymore; the master password is the app's
+ * only lock.
  *
  *   const onboardingScreen = useOnboardingScreen();
  *   if (onboardingScreen) return onboardingScreen;
- *   if (locked) return <LockScreen ... />;
  *   if (needsUnlock) return <VaultUnlockScreen ... />;
  *   return <Slot />;
  */

@@ -3,14 +3,9 @@ import {
   useCategoryRepository,
   usePasswordRepository,
 } from "@/contexts/RepositoryContext";
-import {
-  confirmIdentity,
-  describeAuthFailure,
-  isAuthenticated,
-} from "@/features/biometrics";
 import { router, useNavigation } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, View } from "react-native";
+import { FlatList, View } from "react-native";
 import { Button, Card, useTheme } from "react-native-paper";
 
 import ConflictGroupCard from "../components/ConflictGroupCard";
@@ -91,23 +86,6 @@ export default function ImportReviewScreenContent() {
     setBusy(true);
 
     try {
-      if (removeIds.size > 0) {
-        const identity = await confirmIdentity(
-          "Authenticate to remove existing passwords",
-        );
-
-        if (!isAuthenticated(identity)) {
-          // `null` = the user simply cancelled: nothing to tell them.
-          const reason = describeAuthFailure(identity);
-
-          if (reason) {
-            Alert.alert("Authentication Failed", reason);
-          }
-
-          return;
-        }
-      }
-
       const outcome = await commitImport(
         session,
         { importIndexes, removeExistingIds: removeIds },

@@ -1,60 +1,56 @@
 /**
- * The "Apply settings" action behind the Encryption screen: turns
- * field-level encryption on (deriving a brand-new key and re-encrypting
- * every row) or off (decrypting every row back to plain text), then
- * updates the persisted settings -- in that order, so a failure midway
- * never leaves the settings saying something the data doesn't back up.
+ * The mandatory-onboarding action that turns field-level encryption on:
+ * derives a brand-new key, re-encrypts every row, and only then updates
+ * the persisted settings -- in that order, so a failure midway never
+ * leaves the settings saying something the data doesn't back up.
+ *
+ * Encryption, once on, can never be turned off again from within the app
+ * (see BUSINESS_RULES.md) -- there is no "disable" path here at all.
  *
  * `PasswordRepository.reencryptAll` does the actual read-every-row/
  * write-every-row work inside one database transaction: either every row
- * ends up in the new state, or (on any error) none of them do. This
- * function only decides what "new state" means for each row, and only
- * touches the settings once that whole transaction has already succeeded.
+ * ends up re-encrypted, or (on any error) none of them do. This function
+ * only decides what the new state is for each row, and only touches the
+ * settings once that whole transaction has already succeeded.
  *
  * Never log the password, a username, a password value or a note here.
  */
-import { deriveKey } from "@/features/crypto";
-import { setEncryptionState } from "@/features/settings-store";
+import { deriveKey, DecryptionError } from "@/features/crypto";
+import { getEncryptionChecksum, getEncryptionDescriptor, setEncryptionState } from "@/features/settings-store";
 import type { PasswordRepository } from "@/repositories/PasswordRepository";
 
 import PasscodesNativeCryptoModule from "../../../modules/passcodes-native-crypto/src/PasscodesNativeCryptoModule";
-import { currentVaultKeyOrThrow } from "./cipher";
 import { VAULT_CHECKSUM_TEXT } from "./constants";
 import { vaultSession } from "./sessionController";
-import { unlockVault } from "./vault";
+import {
+  disableBiometricAutofillUnlock,
+  enableBiometricAutofillUnlock,
+  isBiometricAutofillUnlockEnabled,
+  VaultNotSetUpError,
+} from "./vault";
 
 type ReencryptableRepository = Pick<PasswordRepository, "reencryptAll">;
 
-export type ApplyEncryptionSettingsOptions =
-  | { enable: true; password: string }
-  | { enable: false; password: string };
+export type ApplyEncryptionSettingsOptions = { enable: true; password: string };
 
 /**
  * @param isCurrentlyEnabled pass `isEncryptionEnabled()` (from
  *   `features/settings-store`) -- kept as a parameter rather than read
- *   internally so the Encryption screen can rely on the exact same value
- *   it already read to decide which form (on/off) to show.
+ *   internally so the onboarding step can rely on the exact same value it
+ *   already read.
  */
 export async function applyEncryptionSettings(
   options: ApplyEncryptionSettingsOptions,
   repository: ReencryptableRepository,
   isCurrentlyEnabled: boolean,
 ): Promise<void> {
-  if (options.enable === isCurrentlyEnabled) {
-    // Defensive only -- the Encryption screen shouldn't be able to reach
-    // this (it shows exactly one of "turn on" / "turn off" at a time).
-    throw new Error(
-      options.enable
-        ? "Encryption is already on."
-        : "Encryption is already off.",
-    );
+  if (isCurrentlyEnabled) {
+    // Defensive only -- onboarding shouldn't be able to reach this (it only
+    // ever runs once, before encryption is on).
+    throw new Error("Encryption is already on.");
   }
 
-  if (options.enable) {
-    await enableEncryption(options.password, repository);
-  } else {
-    await disableEncryption(options.password, repository);
-  }
+  await enableEncryption(options.password, repository);
 }
 
 async function enableEncryption(
@@ -96,39 +92,92 @@ async function enableEncryption(
   vaultSession.setUnlocked(true);
 }
 
-async function disableEncryption(
-  password: string,
+/**
+ * Changes the master password: verifies `oldPassword` against the stored
+ * checksum (same check `unlockVault` does), derives a brand-new key (new
+ * salt, new descriptor) from `newPassword`, and re-encrypts every row from
+ * the old key to the new one in **one** database transaction -- same
+ * all-or-nothing guarantee as {@link enableEncryption}. Only once that has
+ * actually succeeded does it persist the new descriptor/checksum and
+ * re-cache the new key natively; a wrong `oldPassword` or a mid-transaction
+ * error leaves everything exactly as it was.
+ *
+ * If "Unlock with biometrics" (Android Autofill) was already set up, its
+ * wrapped key is re-wrapped under the new one too (see `storeVaultKey`'s
+ * doc comment: calling it again simply replaces what was there) -- the old
+ * wrapped key is for the old key's raw bytes and would otherwise silently
+ * stop working. That re-wrap needs a fresh biometric prompt; if it's
+ * cancelled or fails, the stale wrapped key is revoked instead of left
+ * around half-valid, and the returned `biometricRewrapFailed` flag tells
+ * the caller to say so and point the user back to this screen's own
+ * "Unlock with biometrics" toggle.
+ *
+ * Throws `DecryptionError` for a wrong `oldPassword`; `VaultNotSetUpError`
+ * if encryption was never turned on (shouldn't happen -- there'd be no
+ * master password to change yet).
+ */
+export async function changeMasterPassword(
+  oldPassword: string,
+  newPassword: string,
   repository: ReencryptableRepository,
-): Promise<void> {
-  // Authenticates against the stored checksum (wrong password throws
-  // DecryptionError) and, on success, warms the native vault-key cache --
-  // currentVaultKeyOrThrow() below reads it straight back out rather than
-  // re-deriving the key a second time (the JS side never holds one of its
-  // own -- see sessionController.ts).
-  await unlockVault(password);
-  const key = currentVaultKeyOrThrow();
+): Promise<{ biometricRewrapFailed: boolean }> {
+  const descriptor = getEncryptionDescriptor();
+  const checksum = getEncryptionChecksum();
+  if (descriptor === null || checksum === null) {
+    throw new VaultNotSetUpError();
+  }
+
+  const oldKey = await deriveKey(oldPassword, { descriptor });
+
+  let known: string;
+  try {
+    known = oldKey.decrypt(checksum);
+  } catch (error) {
+    oldKey.destroy();
+    throw error; // DecryptionError for a wrong old password; anything else is unexpected and propagates too.
+  }
+
+  if (known !== VAULT_CHECKSUM_TEXT) {
+    oldKey.destroy();
+    throw new DecryptionError();
+  }
+
+  const newKey = await deriveKey(newPassword);
+
   try {
     await repository.reencryptAll((row) => ({
-      username: key.decrypt(row.username),
-      password: key.decrypt(row.password),
-      notes: row.notes === null ? null : key.decrypt(row.notes),
+      username: newKey.encrypt(oldKey.decrypt(row.username)),
+      password: newKey.encrypt(oldKey.decrypt(row.password)),
+      notes: row.notes === null ? null : newKey.encrypt(oldKey.decrypt(row.notes)),
     }));
-  } finally {
-    key.destroy();
+  } catch (error) {
+    oldKey.destroy();
+    newKey.destroy();
+    throw error;
   }
 
-  // Every row is plain text now -- record it as off.
-  setEncryptionState({ enabled: false });
-  vaultSession.clear();
+  oldKey.destroy();
 
-  // Mirror the off state natively, clear the cache, and revoke any
-  // wrapped key stored for biometric Autofill unlock -- otherwise
-  // Autofill would keep believing encryption is on (or keep a now-stale
-  // key cached/wrapped) after this JS side has already decrypted
-  // everything back to plain text.
-  PasscodesNativeCryptoModule.setEncryptionEnabled(false, null);
-  PasscodesNativeCryptoModule.clearVaultKeyCache();
-  if (PasscodesNativeCryptoModule.isVaultKeyStored()) {
-    PasscodesNativeCryptoModule.revokeVaultKey();
+  // Only now, with every row actually re-encrypted under the new key.
+  setEncryptionState({
+    enabled: true,
+    descriptor: newKey.descriptor,
+    checksum: newKey.encrypt(VAULT_CHECKSUM_TEXT),
+  });
+  PasscodesNativeCryptoModule.setEncryptionEnabled(true, newKey.descriptor);
+  PasscodesNativeCryptoModule.cacheVaultKey(newKey.exportKeyBase64());
+  newKey.destroy();
+  vaultSession.setUnlocked(true);
+
+  let biometricRewrapFailed = false;
+  if (isBiometricAutofillUnlockEnabled()) {
+    try {
+      await enableBiometricAutofillUnlock();
+    } catch {
+      disableBiometricAutofillUnlock();
+      biometricRewrapFailed = true;
+    }
   }
+
+  return { biometricRewrapFailed };
 }
